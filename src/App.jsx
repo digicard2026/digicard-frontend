@@ -5,6 +5,7 @@ import Loader from './common/Loader';
 import PageTitle from './components/PageTitle';
 import SignIn from './pages/Authentication/SignIn';
 import SignUp from './pages/Authentication/SignUp';
+import IdentitySelection from './pages/Authentication/IdentitySelection';
 import ForgotPage from './pages/Authentication/ForgotPage'
 import Calendar from './pages/Calendar';
 import Chart from './pages/Chart';
@@ -57,6 +58,7 @@ import CreateCard from './pages/Card/CreateCard';
 import PreviewCard from './pages/Card/PreviewCard';
 import PublicCard from './pages/Card/PublicCard';
 import PlanSelection from './pages/Card/PlanSelection';
+import SubscriptionInvoice from './pages/Card/SubscriptionInvoice';
 // import CardDashbord from './pages/Card/Card_Dashbord';
 import RegistrationPage from './pages/Authentication/RegistrationPage';
 import FranchiseSignIn from './pages/Authentication/FranchiseSignIn';
@@ -537,6 +539,15 @@ function App() {
         <Route path="/preview/:urlSlug" element={<PreviewCard />} />
         <Route path="/signin" element={<SignIn />} />
         <Route path="/choose-plan" element={<PlanSelection />} />
+        <Route
+          path="/subscription-invoice"
+          element={
+            <>
+              <PageTitle title="Plan invoice | DigiCard" />
+              <SubscriptionInvoice />
+            </>
+          }
+        />
         <Route path="/signin/partner" element={<FranchiseSignIn />} />
         <Route path="/signin/franchise" element={<FranchiseSignIn />} />
 
@@ -584,6 +595,11 @@ function App() {
 
           </>
         }
+      />
+
+      <Route
+        path="/choose-identity"
+        element={<IdentitySelection />}
       />
 
       <Route

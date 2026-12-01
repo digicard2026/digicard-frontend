@@ -240,7 +240,7 @@ const cardFieldsConfig = {
 const businessAddonList = [
   { key: 'gallery', name: 'Photo Gallery', desc: 'Portfolio & product showcase', price: '+₹200/mo' },
   { key: 'docsBuilder', name: 'Docs Builder', desc: 'Upload brochures & PDF documents', price: '+₹150/mo' },
-  { key: 'profileBuilder', name: 'Profile / Portfolio Builder', desc: 'Custom layout builder', price: '+₹200/mo' },
+  { key: 'profileBuilder', name: 'Profile / Portfolio Builder', desc: 'Custom layout builder', price: '+₹150/mo' },
   { key: 'nfcCard', name: 'NFC Smart Card', desc: 'Custom printed contactless card', price: '+₹499 (one-time)' }
 ];
 
@@ -263,7 +263,7 @@ const professionalsAddonList = [
 const entrepreneurialsAddonList = [
   { key: 'gallery', name: 'Photo Gallery', desc: 'Portfolio & image showcase', price: '+₹200/mo' },
   { key: 'docsBuilder', name: 'Docs Builder', desc: 'Upload brochures & PDFs', price: '+₹150/mo' },
-  { key: 'profileBuilder', name: 'Profile / Portfolio Builder', desc: 'Custom layout & portfolio', price: '+₹200/mo' },
+  { key: 'profileBuilder', name: 'Profile / Portfolio Builder', desc: 'Custom layout & portfolio', price: '+₹150/mo' },
   { key: 'nfcCard', name: 'NFC Smart Card', desc: 'Contactless physical card', price: '+₹499 (one-time)' }
 ];
 
@@ -466,21 +466,33 @@ const PlanSelection = () => {
   const location = useLocation();
   const [selectedPlan, setSelectedPlan] = useState(location.state?.selectedPlan || null);
   const [activeCategory, setActiveCategory] = useState('all');
+  const [isSavingSelection, setIsSavingSelection] = useState(false);
 
-  const [selectedAddons, setSelectedAddons] = useState({
-    gallery: false,
-    docsBuilder: false,
-    nfcCard: false,
-    catalogBuilder: false,
-    brochureBuilder: false,
-    profileBuilder: false,
-    portfolioBuilder: false,
-    leadGen: false,
-    leadManagement: false,
-    appointmentBooking: false,
-    whatsappIntegration: false,
-    analytics: false,
-    docsManager: false
+  const [selectedAddons, setSelectedAddons] = useState(() => {
+    const initialAddons = {
+      gallery: false,
+      docsBuilder: false,
+      nfcCard: false,
+      catalogBuilder: false,
+      brochureBuilder: false,
+      profileBuilder: false,
+      portfolioBuilder: false,
+      leadGen: false,
+      leadManagement: false,
+      appointmentBooking: false,
+      whatsappIntegration: false,
+      analytics: false,
+      docsManager: false
+    };
+    const previouslySelected = Array.isArray(location.state?.selectedAddons)
+      ? location.state.selectedAddons
+      : [];
+    previouslySelected.forEach((key) => {
+      if (Object.prototype.hasOwnProperty.call(initialAddons, key)) {
+        initialAddons[key] = true;
+      }
+    });
+    return initialAddons;
   });
 
   const getPlanAddonTotal = (planKey) => {
@@ -529,19 +541,51 @@ const PlanSelection = () => {
       : (parseInt((planPrices[selectedPlan] || '1200').replace(/[^0-9]/g, '')) || 1200);
 
     const totalPrice = basePrice + addonTotal;
+    const invoice = {
+      planName: selectedPlan,
+      billingCycle: 'monthly',
+      basePrice,
+      addons: activeAddonsList.map((key) => {
+        const addon = planAddonsMap[selectedPlan]?.list.find((item) => item.key === key);
+        return {
+          key,
+          name: addon?.name || key,
+          price: addonPrices[key] || 0,
+          isOneTime: key === 'nfcCard'
+        };
+      }),
+      totalPrice,
+      userEmail: localStorage.getItem('user_email') || ''
+    };
     const userEmail = localStorage.getItem('user_email') || '';
     const userId = localStorage.getItem('user_id') || '';
     const token = localStorage.getItem('token') || '';
+    const pendingOnboardingEmail = localStorage.getItem('signup_onboarding_email') || '';
+    const onboardingStep = localStorage.getItem('signup_onboarding_step');
+    const isTrialOnboarding =
+      (onboardingStep === 'plan' || onboardingStep === 'invoice') &&
+      Boolean(userEmail) &&
+      pendingOnboardingEmail.trim().toLowerCase() === userEmail.trim().toLowerCase();
 
-    // Persist in localStorage
+    if (isTrialOnboarding) {
+      localStorage.setItem('pending_plan_invoice', JSON.stringify(invoice));
+      localStorage.setItem('signup_onboarding_step', 'invoice');
+      navigate('/subscription-invoice', { state: { invoice } });
+      return;
+    }
+
     localStorage.setItem('selected_plan', selectedPlan);
     localStorage.setItem('selected_addons', JSON.stringify(activeAddonsList));
     localStorage.setItem('selected_plan_price', totalPrice);
+    localStorage.setItem('billing_cycle', 'monthly');
 
     // If user is already authenticated, update their plan directly and navigate to dashboard
     if (token || userId || userEmail) {
+      setIsSavingSelection(true);
       try {
-        await fetch(`${CHECK_URL}/update-user-plan`, {
+        const response = await fetch(
+          `${CHECK_URL}/update-user-plan`,
+          {
           method: 'POST',
           credentials: 'include',
           headers: {
@@ -556,9 +600,19 @@ const PlanSelection = () => {
             price: totalPrice,
             selectedAddons: activeAddonsList
           })
-        });
+          }
+        );
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Could not save your plan selection.');
+        }
+
       } catch (err) {
-        console.warn("Could not update plan:", err);
+        console.error("Could not save plan selection:", err);
+        window.alert(err.message || "Could not save your plan selection. Please try again.");
+        return;
+      } finally {
+        setIsSavingSelection(false);
       }
 
       navigate('/card-dashbord', {
@@ -999,16 +1053,17 @@ const PlanSelection = () => {
                   )}
                 </div>
                 <p className="text-xs text-slate-500 font-medium">
-                  Total: <strong className="text-slate-900 font-bold">₹{selectedPlanTotalNumber}/month</strong> • 14-day free trial included
+                  Total: <strong className="text-slate-900 font-bold">₹{selectedPlanTotalNumber}/month</strong> • 7-day free trial included
                 </p>
               </div>
             </div>
 
             <button
               onClick={handleContinue}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl text-sm sm:text-base font-bold text-white bg-gradient-to-r from-rose-500 via-rose-600 to-pink-600 hover:from-rose-600 hover:to-pink-700 shadow-lg hover:shadow-xl transition-all cursor-pointer"
+              disabled={isSavingSelection}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl text-sm sm:text-base font-bold text-white bg-gradient-to-r from-rose-500 via-rose-600 to-pink-600 hover:from-rose-600 hover:to-pink-700 shadow-lg hover:shadow-xl transition-all cursor-pointer disabled:cursor-wait disabled:opacity-70"
             >
-              <span>Continue with {selectedPlanInfo.name} (₹{selectedPlanTotalNumber}/mo)</span>
+              <span>{isSavingSelection ? 'Saving your selection...' : `Continue with ${selectedPlanInfo.name} (₹${selectedPlanTotalNumber}/mo)`}</span>
               <FaArrowRight className="w-4 h-4" />
             </button>
           </div>
