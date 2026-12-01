@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { CHECK_URL } from "../../utility/constants";
 import { 
@@ -464,9 +464,14 @@ const planColorStyles = {
 const PlanSelection = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [selectedPlan, setSelectedPlan] = useState(location.state?.selectedPlan || null);
+  const [selectedPlan, setSelectedPlan] = useState(
+    location.state?.selectedPlan || localStorage.getItem('selected_plan') || null
+  );
   const [activeCategory, setActiveCategory] = useState('all');
   const [isSavingSelection, setIsSavingSelection] = useState(false);
+  const [lockedSelection, setLockedSelection] = useState(null);
+  const [isCheckingPlanLock, setIsCheckingPlanLock] = useState(Boolean(localStorage.getItem('token')));
+  const [planLockError, setPlanLockError] = useState('');
 
   const [selectedAddons, setSelectedAddons] = useState(() => {
     const initialAddons = {
@@ -484,9 +489,16 @@ const PlanSelection = () => {
       analytics: false,
       docsManager: false
     };
+    let storedAddons = [];
+    try {
+      const parsedAddons = JSON.parse(localStorage.getItem('selected_addons') || '[]');
+      if (Array.isArray(parsedAddons)) storedAddons = parsedAddons;
+    } catch (error) {
+      console.warn('Could not restore selected plan add-ons:', error);
+    }
     const previouslySelected = Array.isArray(location.state?.selectedAddons)
       ? location.state.selectedAddons
-      : [];
+      : storedAddons;
     previouslySelected.forEach((key) => {
       if (Object.prototype.hasOwnProperty.call(initialAddons, key)) {
         initialAddons[key] = true;
@@ -494,6 +506,87 @@ const PlanSelection = () => {
     });
     return initialAddons;
   });
+
+  const resolvePlanKey = (rawPlanName) => {
+    const normalize = (value) => String(value || '').replace(/[\s\-_]/g, '').toLowerCase();
+    const normalizedName = normalize(rawPlanName);
+    return Object.keys(cardFieldsConfig).find((key) =>
+      normalize(key) === normalizedName ||
+      normalize(cardFieldsConfig[key].name) === normalizedName ||
+      normalize(cardFieldsConfig[key].subtitle) === normalizedName
+    );
+  };
+
+  useEffect(() => {
+    const token = localStorage.getItem('token') || '';
+    if (!token) {
+      setIsCheckingPlanLock(false);
+      return undefined;
+    }
+
+    let isMounted = true;
+    const loadLockedTrialPlan = async () => {
+      try {
+        const response = await fetch(`${CHECK_URL}/status`, {
+          credentials: 'include',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Could not verify your current trial plan.');
+        }
+
+        const subscription = result.data;
+        if (!subscription?.trialPlanLocked && !subscription?.hasScheduledPaidPlan) return;
+
+        const rawLockedPlan =
+          subscription.lockedPlanName ||
+          subscription.scheduledPlan?.planName ||
+          subscription.planName;
+        const planKey = resolvePlanKey(rawLockedPlan);
+        if (!planKey) {
+          throw new Error('Your locked trial plan could not be identified. Please contact support.');
+        }
+
+        const addons =
+          subscription.lockedAddons ||
+          subscription.scheduledPlan?.purchasedAddons ||
+          subscription.purchasedAddons ||
+          [];
+        const normalize = (value) => String(value || '').replace(/[\s\-_]/g, '').toLowerCase();
+        const selectedAddonKeys = addons
+          .map((addon) => Object.keys(selectedAddons).find((key) => normalize(key) === normalize(addon)))
+          .filter(Boolean);
+
+        if (isMounted) {
+          localStorage.setItem('selected_plan', planKey);
+          localStorage.setItem('selected_addons', JSON.stringify(selectedAddonKeys));
+          setSelectedPlan(planKey);
+          setSelectedAddons((current) => {
+            const next = { ...current };
+            Object.keys(next).forEach((key) => {
+              next[key] = false;
+            });
+            selectedAddonKeys.forEach((key) => {
+              next[key] = true;
+            });
+            return next;
+          });
+          setLockedSelection({ planName: planKey });
+        }
+      } catch (error) {
+        console.error('Could not verify trial plan lock:', error);
+        if (isMounted) setPlanLockError(error.message || 'Could not verify your current trial plan.');
+      } finally {
+        if (isMounted) setIsCheckingPlanLock(false);
+      }
+    };
+
+    loadLockedTrialPlan();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const getPlanAddonTotal = (planKey) => {
     const planInfo = planAddonsMap[planKey];
@@ -520,6 +613,7 @@ const PlanSelection = () => {
 
   const handleToggleAddon = (addonKey, e) => {
     if (e) e.stopPropagation();
+    if (lockedSelection || isCheckingPlanLock || planLockError) return;
     setSelectedAddons(prev => ({
       ...prev,
       [addonKey]: !prev[addonKey]
@@ -527,10 +621,16 @@ const PlanSelection = () => {
   };
 
   const handlePlanSelect = (plan) => {
+    if (lockedSelection || isCheckingPlanLock || planLockError) return;
     setSelectedPlan(plan);
   };
 
   const handleContinue = async () => {
+    if (isCheckingPlanLock || planLockError) return;
+    if (lockedSelection) {
+      navigate('/card-dashbord');
+      return;
+    }
     if (!selectedPlan) return;
     const hasAddons = !!planAddonsMap[selectedPlan];
     const relevantAddons = hasAddons ? planAddonsMap[selectedPlan].list.map(a => a.key) : [];
@@ -557,8 +657,12 @@ const PlanSelection = () => {
       totalPrice,
       userEmail: localStorage.getItem('user_email') || ''
     };
+    localStorage.setItem('selected_plan', selectedPlan);
+    localStorage.setItem('selected_addons', JSON.stringify(activeAddonsList));
+    localStorage.setItem('selected_plan_price', String(totalPrice));
+    localStorage.setItem('billing_cycle', 'monthly');
+
     const userEmail = localStorage.getItem('user_email') || '';
-    const userId = localStorage.getItem('user_id') || '';
     const token = localStorage.getItem('token') || '';
     const pendingOnboardingEmail = localStorage.getItem('signup_onboarding_email') || '';
     const onboardingStep = localStorage.getItem('signup_onboarding_step');
@@ -574,58 +678,66 @@ const PlanSelection = () => {
       return;
     }
 
-    localStorage.setItem('selected_plan', selectedPlan);
-    localStorage.setItem('selected_addons', JSON.stringify(activeAddonsList));
-    localStorage.setItem('selected_plan_price', totalPrice);
-    localStorage.setItem('billing_cycle', 'monthly');
-
-    // If user is already authenticated, update their plan directly and navigate to dashboard
-    if (token || userId || userEmail) {
+    if (token) {
       setIsSavingSelection(true);
       try {
-        const response = await fetch(
-          `${CHECK_URL}/update-user-plan`,
-          {
-          method: 'POST',
+        const statusResponse = await fetch(`${CHECK_URL}/status`, {
           credentials: 'include',
           headers: {
-            'Content-Type': 'application/json',
             ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({
-            userId,
-            email: userEmail,
-            planName: selectedPlan,
-            billingCycle: 'monthly',
-            price: totalPrice,
-            selectedAddons: activeAddonsList
-          })
           }
-        );
-        const result = await response.json();
-        if (!response.ok || !result.success) {
-          throw new Error(result.message || 'Could not save your plan selection.');
+        });
+        const statusResult = await statusResponse.json();
+        if (!statusResponse.ok || !statusResult.success) {
+          throw new Error(statusResult.message || 'Could not check your current subscription.');
         }
 
+        const subscription = statusResult.data;
+        const isActiveTrial = subscription?.status === 'active' &&
+          (subscription.isTrial || subscription.paymentStatus === 'free_trial');
+
+        if (isActiveTrial && subscription.hasScheduledPaidPlan) {
+          if (subscription.scheduledPlanName !== selectedPlan) {
+            window.alert('A paid plan is already scheduled to start after your free trial. Your current plan selection was not applied.');
+          }
+          navigate('/card-dashbord');
+          return;
+        }
+
+        if (isActiveTrial) {
+          const response = await fetch(`${CHECK_URL}/save-trial-plan`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              planName: selectedPlan,
+              billingCycle: 'monthly',
+              selectedAddons: activeAddonsList
+            })
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) {
+            throw new Error(result.message || 'Could not save your trial plan selection.');
+          }
+
+          navigate('/card-dashbord');
+          return;
+        }
+
+        navigate('/subscription-invoice', {
+          state: { invoice: { ...invoice, allowTrialSkip: false } }
+        });
+        return;
       } catch (err) {
-        console.error("Could not save plan selection:", err);
-        window.alert(err.message || "Could not save your plan selection. Please try again.");
+        console.error("Could not continue with plan selection:", err);
+        window.alert(err.message || "Could not continue with your plan selection. Please try again.");
         return;
       } finally {
         setIsSavingSelection(false);
       }
-
-      navigate('/card-dashbord', {
-        state: {
-          selectedPlan,
-          selectedAddons: activeAddonsList,
-          addonsObject: selectedAddons,
-          totalPrice,
-          userEmail,
-          billingCycle: 'monthly'
-        }
-      });
-      return;
     }
 
     // Navigate to Signup page like the previous flow
@@ -728,23 +840,51 @@ const PlanSelection = () => {
           </div>
         </div>
 
+        {isCheckingPlanLock && (
+          <p className="mb-4 text-center text-sm text-slate-500" role="status">
+            Checking your current trial selection...
+          </p>
+        )}
+        {planLockError && (
+          <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800" role="alert">
+            {planLockError}
+          </p>
+        )}
+        {lockedSelection && (
+          <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 sm:flex-row sm:items-center sm:justify-between">
+            <p>
+              Your trial is locked to <strong>{cardFieldsConfig[lockedSelection.planName]?.name || lockedSelection.planName}</strong>.
+              The plan and selected add-ons cannot be changed during this trial.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/card-dashbord')}
+              className="shrink-0 rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800"
+            >
+              Go to dashboard
+            </button>
+          </div>
+        )}
+
         {/* Plans Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
           {visiblePlans.map(([key, plan]) => {
             const colorKey = planColors[key] || 'blue';
             const style = planColorStyles[colorKey] || planColorStyles.blue;
             const isSelected = selectedPlan === key;
+            const isPlanDisabled = Boolean(lockedSelection && !isSelected);
             const hasAddons = !!planAddonsMap[key];
             const addonTotal = getPlanAddonTotal(key);
 
             return (
               <div
                 key={key}
-                onClick={() => handlePlanSelect(key)}
-                className={`relative rounded-3xl p-6 transition-all duration-300 cursor-pointer flex flex-col justify-between bg-white border ${
+                onClick={() => !isPlanDisabled && handlePlanSelect(key)}
+                aria-disabled={isPlanDisabled || isCheckingPlanLock || Boolean(planLockError)}
+                className={`relative rounded-3xl p-6 transition-all duration-300 flex flex-col justify-between bg-white border ${
                   isSelected
                     ? `${style.border} shadow-2xl scale-[1.02] z-10 bg-white`
-                    : 'border-slate-200/80 shadow-md hover:shadow-xl hover:border-slate-300'
+                    : `border-slate-200/80 shadow-md hover:shadow-xl hover:border-slate-300 ${isPlanDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`
                 }`}
               >
                 {/* Popular / Feature Badge at Top Center */}
@@ -867,6 +1007,7 @@ const PlanSelection = () => {
                                     <input
                                       type="checkbox"
                                       checked={isChecked}
+                                      disabled={Boolean(lockedSelection) || isCheckingPlanLock || Boolean(planLockError)}
                                       onChange={(e) => handleToggleAddon(addon.key, e)}
                                       className={`mt-0.5 size-3.5 rounded cursor-pointer ${style.addonCheck}`}
                                     />
@@ -908,6 +1049,7 @@ const PlanSelection = () => {
                 <div className="pt-2 mt-auto">
                   <button
                     type="button"
+                    disabled={isCheckingPlanLock || Boolean(lockedSelection) || Boolean(planLockError)}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (isSelected) {
@@ -925,7 +1067,7 @@ const PlanSelection = () => {
                     {isSelected ? 'Continue with Plan →' : 'Select This Plan'}
                   </button>
                   <p className="text-[10px] text-slate-400 text-center mt-2 font-medium">
-                    14-Day Trial • Cancel Anytime
+                    7-Day Trial • Cancel Anytime
                   </p>
                 </div>
               </div>

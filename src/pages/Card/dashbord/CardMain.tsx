@@ -744,14 +744,20 @@ const CardMain = () => {
         />
 
         <StatsCard
-          title="Active Plan"
+          title={subscriptionData?.isTrial ? "Free Trial" : "Active Plan"}
           value={subscriptionData?.planDisplayName || getPlanDisplayName(subscriptionData?.planType || "Personal")}
-          subtitle={`${getRemainingDays()} days left in cycle`}
+          subtitle={`${getRemainingDays()} days left in ${subscriptionData?.isTrial ? "trial" : "cycle"}`}
           icon={Sparkles}
           iconBg="bg-purple-50 dark:bg-purple-950/60"
           iconColor="text-purple-600 dark:text-purple-400"
-          badge={isSubscriptionExpired ? "Expired" : "Active"}
-          badgeColor={isSubscriptionExpired ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"}
+          badge={isSubscriptionExpired ? "Expired" : subscriptionData?.isTrial ? "Trial Active" : "Active"}
+          badgeColor={
+            isSubscriptionExpired
+              ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
+              : subscriptionData?.isTrial
+                ? "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+          }
         />
       </div>
 
