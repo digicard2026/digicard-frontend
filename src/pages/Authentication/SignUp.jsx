@@ -70,6 +70,17 @@ const Signup = () => {
   const handleSignup = async (values) => {
     setIsLoading(true);
     setMessage({ text: '', type: '', hasAccount: false });
+    const planToUse = location.state?.selectedPlan || localStorage.getItem('selected_plan') || null;
+    let storedAddons = [];
+    try {
+      const parsedAddons = JSON.parse(localStorage.getItem('selected_addons') || '[]');
+      if (Array.isArray(parsedAddons)) storedAddons = parsedAddons;
+    } catch (error) {
+      console.warn('Could not restore selected plan add-ons for signup:', error);
+    }
+    const selectedAddons = Array.isArray(location.state?.selectedAddons)
+      ? location.state.selectedAddons
+      : storedAddons;
     
     try {
       const res = await fetch(`${API_URL}/api/v1/user/sign-up`, {
@@ -80,8 +91,8 @@ const Signup = () => {
           password: values.password,
           confirmPassword: values.confirmPassword,
           createdBy: franchiseContext?.createdBy || location.state?.createdBy,
-          selectedPlan: location.state?.selectedPlan,
-          selectedAddons: location.state?.selectedAddons || [],
+          selectedPlan: planToUse,
+          selectedAddons,
           billingCycle: location.state?.billingCycle || 'monthly',
         }),
       });
@@ -111,14 +122,12 @@ const Signup = () => {
         if (resolvedName) localStorage.setItem('user_name', resolvedName);
         if (resolvedToken) localStorage.setItem('token', resolvedToken);
 
-        const planToUse = location.state?.selectedPlan;
         if (planToUse) {
           localStorage.setItem('selected_plan', planToUse);
-          if (location.state?.selectedAddons) {
-            localStorage.setItem('selected_addons', JSON.stringify(location.state.selectedAddons));
-          }
-          if (location.state?.totalPrice) {
-            localStorage.setItem('selected_plan_price', String(location.state.totalPrice));
+          localStorage.setItem('selected_addons', JSON.stringify(selectedAddons));
+          const totalPrice = location.state?.totalPrice ?? localStorage.getItem('selected_plan_price');
+          if (totalPrice !== null && totalPrice !== undefined) {
+            localStorage.setItem('selected_plan_price', String(totalPrice));
           }
         } else if (!franchiseContext) {
           localStorage.setItem('signup_onboarding_step', 'identity');
@@ -144,12 +153,16 @@ const Signup = () => {
           } else if (!planToUse) {
             navigate("/choose-identity");
           } else {
+            const addonsObject = location.state?.addonsObject || selectedAddons.reduce((result, addon) => {
+              result[addon] = true;
+              return result;
+            }, {});
             navigate("/create", {
               state: {
                 selectedPlan: planToUse,
-                selectedAddons: location.state?.selectedAddons || [],
-                addonsObject: location.state?.addonsObject || {},
-                totalPrice: location.state?.totalPrice || null,
+                selectedAddons,
+                addonsObject,
+                totalPrice: location.state?.totalPrice ?? localStorage.getItem('selected_plan_price') ?? null,
                 userEmail: values.email,
                 firstName: resolvedFirstName,
                 lastName: resolvedLastName,
@@ -315,7 +328,7 @@ const Signup = () => {
               <div className="text-center mb-10">
                 <h1 className="text-2xl font-bold text-black dark:text-white">
                   {franchiseContext ? "Create Partner Account" :
-                   location.state?.selectedPlan ? "Create Your Account" : "Sign Up"}
+                   (location.state?.selectedPlan || localStorage.getItem('selected_plan')) ? "Create Your Account" : "Sign Up"}
                 </h1>
               </div>
 

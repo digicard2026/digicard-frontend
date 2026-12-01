@@ -38,6 +38,7 @@ const SubscriptionInvoice = () => {
     () => (Array.isArray(invoice?.addons) ? invoice.addons : []),
     [invoice]
   );
+  const canSkipPayment = invoice?.allowTrialSkip !== false;
   const signedInEmail = (localStorage.getItem('user_email') || '').trim().toLowerCase();
   const invoiceEmail = (invoice?.userEmail || '').trim().toLowerCase();
   const validInvoice = Boolean(
@@ -316,7 +317,7 @@ const SubscriptionInvoice = () => {
             </div>
           </div>
 
-          <div className="grid gap-8 p-6 sm:p-8 md:grid-cols-[1fr_280px]">
+          <div className={`grid gap-8 p-6 sm:p-8 ${canSkipPayment ? 'md:grid-cols-[1fr_280px]' : 'md:grid-cols-1'}`}>
             <div>
               <h3 className="mb-4 text-sm font-bold uppercase tracking-wider text-slate-500">Invoice details</h3>
               <div className="space-y-4">
@@ -355,7 +356,7 @@ const SubscriptionInvoice = () => {
               </div>
             </div>
 
-            <aside className="rounded-2xl border border-blue-100 bg-blue-50/70 p-5">
+            {canSkipPayment && <aside className="rounded-2xl border border-blue-100 bg-blue-50/70 p-5">
               <div className="flex items-center gap-2 text-blue-800">
                 <CalendarDays size={18} />
                 <h3 className="font-bold">Your 7-day trial</h3>
@@ -367,7 +368,7 @@ const SubscriptionInvoice = () => {
                 <ShieldCheck className="mt-0.5 shrink-0 text-emerald-600" size={16} />
                 Paying now charges the displayed amount immediately. Your current trial and its access limits continue; the paid plan term starts when the trial ends. No second charge is made after the trial.
               </div>
-            </aside>
+            </aside>}
           </div>
 
           <div className="border-t border-slate-200 bg-slate-50/80 p-6 sm:p-8">
@@ -377,15 +378,17 @@ const SubscriptionInvoice = () => {
               </div>
             )}
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={handleSkipPayment}
-                disabled={isProcessing}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Skip payment and continue on free trial
-                <ArrowRight size={16} />
-              </button>
+              {canSkipPayment && (
+                <button
+                  type="button"
+                  onClick={handleSkipPayment}
+                  disabled={isProcessing}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Skip payment and continue on free trial
+                  <ArrowRight size={16} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handlePayNow}
@@ -395,7 +398,7 @@ const SubscriptionInvoice = () => {
                 <CreditCard size={17} />
                 {isProcessing
                   ? processingAction === 'trial' ? 'Saving trial selection…' : 'Preparing secure checkout…'
-                  : `Pay ${formatCurrency(invoice.totalPrice)} now · starts after trial`}
+                  : `Pay ${formatCurrency(invoice.totalPrice)} now${canSkipPayment ? ' · starts after trial' : ''}`}
               </button>
             </div>
             {!checkoutReady && (

@@ -39,6 +39,9 @@ const IdentitySelection = () => {
   }, []);
 
   const handleSelect = (identity) => {
+    localStorage.removeItem("selected_plan");
+    localStorage.removeItem("selected_addons");
+    localStorage.removeItem("selected_plan_price");
     localStorage.setItem("selected_identity", identity.value);
     localStorage.setItem("signup_onboarding_step", "plan");
     navigate("/choose-plan", {

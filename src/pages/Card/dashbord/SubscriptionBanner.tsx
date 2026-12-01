@@ -28,6 +28,14 @@ interface SubscriptionBannerProps {
     planName?: string;
     price?: string;
     purchasedAddons?: string[];
+    scheduledPlan?: {
+      planName: string;
+      startDate: string;
+      endDate: string;
+      duration: string;
+      amountPaid: number;
+      purchasedAddons: string[];
+    } | null;
   } | null;
   remainingDays: number;
   cardsUsed: number;
@@ -285,6 +293,18 @@ export function SubscriptionBanner({
   const plan = getCurrentPlan();
   const details = planDetails[plan] || defaultPlanDetails[plan] || defaultPlanDetails.Personal;
   const PlanIcon = details?.icon || Sparkles;
+  const scheduledPlanKey = subscriptionData?.scheduledPlan?.planName
+    ? normalizePlanKey(subscriptionData.scheduledPlan.planName)
+    : null;
+  const scheduledPlanDetails = scheduledPlanKey
+    ? planDetails[scheduledPlanKey] || defaultPlanDetails[scheduledPlanKey]
+    : null;
+  const scheduledStartDate = subscriptionData?.scheduledPlan?.startDate
+    ? new Date(subscriptionData.scheduledPlan.startDate)
+    : null;
+  const scheduledStartLabel = scheduledStartDate && !Number.isNaN(scheduledStartDate.getTime())
+    ? scheduledStartDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : null;
 
   const isSubscriptionExpired = subscriptionData
     ? (subscriptionData.status === "expired" || subscriptionData.daysLeft <= 0)
@@ -348,6 +368,17 @@ export function SubscriptionBanner({
     }`}>
       {/* Background Glow */}
       <div className={`absolute top-0 right-0 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-10 bg-gradient-to-br ${details.color}`} />
+
+      {subscriptionData?.scheduledPlan && (
+        <div className="relative z-10 mb-5 rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 dark:border-blue-900/60 dark:bg-blue-950/30">
+          <p className="text-sm font-bold text-blue-900 dark:text-blue-200">
+            {scheduledPlanDetails?.name || subscriptionData.scheduledPlan.planName} is scheduled
+          </p>
+          <p className="mt-1 text-xs leading-5 text-blue-800 dark:text-blue-300">
+            Your free trial remains active until {scheduledStartLabel || "the scheduled start date"}. The paid plan starts then; no additional payment is due on that date.
+          </p>
+        </div>
+      )}
 
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         {/* Left: Plan Icon, Name, and Details */}
