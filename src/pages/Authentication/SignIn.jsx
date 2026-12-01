@@ -116,6 +116,22 @@ const SignIn = () => {
         // Navigate based on role
         setTimeout(() => {
           if (data.role === 'customer') {
+            const pendingEmail = localStorage.getItem('signup_onboarding_email') || '';
+            const onboardingStep = localStorage.getItem('signup_onboarding_step');
+            const hasPendingInvoice = Boolean(localStorage.getItem('pending_plan_invoice'));
+            if (
+              pendingEmail.trim().toLowerCase() === loginData.email.trim().toLowerCase() &&
+              (onboardingStep === 'identity' || onboardingStep === 'plan' || onboardingStep === 'invoice')
+            ) {
+              const onboardingPath = onboardingStep === 'identity'
+                ? '/choose-identity'
+                : onboardingStep === 'invoice' && hasPendingInvoice
+                  ? '/subscription-invoice'
+                  : '/choose-plan';
+              navigate(onboardingPath);
+              return;
+            }
+
             navigate('/card-dashbord', { 
               state: { 
                 userEmail: loginData.email

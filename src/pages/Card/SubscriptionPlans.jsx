@@ -279,7 +279,9 @@ const SubscriptionPlans = () => {
   const [filteredPlans, setFilteredPlans] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [loading, setLoading] = useState(true);
-  const [billingCycle, setBillingCycle] = useState('yearly');
+  const [billingCycle, setBillingCycle] = useState(() => (
+    localStorage.getItem('billing_cycle') === 'monthly' ? 'monthly' : 'yearly'
+  ));
   const [isProcessing, setIsProcessing] = useState(false);
   const [activeSubscription, setActiveSubscription] = useState(null);
   const [subscriptionHistory, setSubscriptionHistory] = useState([]);
@@ -607,6 +609,17 @@ const SubscriptionPlans = () => {
   const isPaidExpired = !isSubTrial && isSubExpired && activeSubscription;
   const isPaidActive = Boolean(activeSubscription && !isSubTrial && !isSubExpired && activeSubscription.status === 'active');
   const isTrialActive = Boolean(activeSubscription && isSubTrial && !isSubExpired);
+  const activeSubscriptionAddonTotal = (activeSubscription?.purchasedAddons || []).reduce((total, key) => {
+    const addon = getAddonInfo(key);
+    if (!addon) return total;
+    return total + (activeSubscription.duration === 'yearly' ? addon.yearlyPrice : addon.monthlyPrice);
+  }, 0);
+  const activeSubscriptionPlan = plans.find(
+    (plan) => normalizePlanKey(plan.name) === normalizePlanKey(activeSubscription?.planName || activeSubscription?.planDisplayName)
+  );
+  const activeSubscriptionRate = isSubTrial
+    ? Number(activeSubscription?.price || activeSubscriptionPlan?.price || 500) + activeSubscriptionAddonTotal
+    : Number(activeSubscription?.amountPaid || activeSubscription?.price || 500);
 
   const generatePDFInvoice = (sub, invoiceRef = null) => {
     try {
@@ -746,163 +759,119 @@ const SubscriptionPlans = () => {
   // Unified Subscription Handler: calculates total (base + addons), processes payment, and enables unlocked features
   const handleSubscribeNow = async (plan) => {
     const selectedAddons = getActiveAddonKeys(plan.name);
-    const addonTotal = getPlanAddonTotal(plan);
-    const finalPrice = plan.price + addonTotal;
 
     const userEmail = localStorage.getItem('user_email') || '';
     const token = localStorage.getItem('token') || '';
 
-    // Persist active plan and add-on selections in localStorage
-    localStorage.setItem('selected_plan', plan.name);
-    localStorage.setItem('selected_addons', JSON.stringify(selectedAddons));
-    localStorage.setItem('selected_plan_price', finalPrice);
-    localStorage.setItem('billing_cycle', billingCycle);
+    if (!token) {
+      window.alert('Please sign in before purchasing or renewing a subscription.');
+      navigate('/signin');
+      return;
+    }
 
-    // Sync selected plan with backend immediately so dashboard reflects it
+    if (!RAZORPAY_KEY_ID || !window.Razorpay) {
+      window.alert('Secure checkout is unavailable right now. Please try again in a moment.');
+      return;
+    }
+
+    setIsProcessing(true);
     try {
-      const storedUserId = localStorage.getItem('user_id');
-      await fetch(`${CHECK_URL}/update-user-plan`, {
+      const orderResponse = await fetch(`${PAYMENT_URL}/create-subscription-order`, {
         method: 'POST',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
-          userId: storedUserId,
-          email: userEmail,
+          planId: plan._id,
           planName: plan.name,
-          planCategory: plan.category || plan.categoryGroup,
           billingCycle,
-          price: finalPrice,
           selectedAddons
         })
       });
-    } catch (e) {
-      console.warn("Plan sync notice:", e);
-    }
+      const orderData = await orderResponse.json();
+      const orderInfo = orderData.order;
+      const billedPrice = Number(orderData.plan?.totalPrice);
 
-    // If Razorpay gateway is present and configured, initiate payment
-    if (window.Razorpay && RAZORPAY_KEY_ID) {
-      setIsProcessing(true);
-      try {
-        let orderResponse = await fetch(`${PAYMENT_URL}/create-subscription-order`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({
-            planId: plan._id,
-            planName: plan.name,
-            billingCycle,
-            amount: finalPrice,
-            selectedAddons
-          })
-        });
+      if (!orderResponse.ok || !orderData.success || !orderInfo?.id || !Number.isFinite(billedPrice) || billedPrice <= 0) {
+        throw new Error(orderData.message || 'Could not start secure checkout.');
+      }
 
-        // Fallback for unauthenticated users or endpoint errors
-        if (!orderResponse.ok) {
-          orderResponse = await fetch(`${PAYMENT_URL}/create-order`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              amount: finalPrice,
-              planId: plan._id,
-              planName: plan.name,
-              selectedAddons,
-              billingCycle
-            })
-          });
-        }
-
-        if (orderResponse.ok) {
-          const orderData = await orderResponse.json();
-          const orderInfo = orderData.data || orderData.order;
-
-          if (orderData.success && orderInfo) {
-            const options = {
-              key: RAZORPAY_KEY_ID,
-              amount: orderInfo.amount,
-              currency: orderInfo.currency || 'INR',
-              name: 'DigiCard Services',
-              description: `${plan.displayName} (${billingCycle}) + ${selectedAddons.length} Add-on(s)`,
-              order_id: orderInfo.orderId || orderInfo.id,
-              prefill: { email: userEmail },
-              handler: async function (response) {
-                try {
-                  const verifyRes = await fetch(`${PAYMENT_URL}/verify-and-activate`, {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-                    },
-                    body: JSON.stringify({
-                      razorpay_order_id: response.razorpay_order_id,
-                      razorpay_payment_id: response.razorpay_payment_id,
-                      razorpay_signature: response.razorpay_signature,
-                      planId: plan._id,
-                      planName: plan.name,
-                      duration: plan.duration || billingCycle,
-                      amountPaid: finalPrice,
-                      selectedAddons
-                    })
-                  });
-
-                  const verifyData = await verifyRes.json();
-                  if (verifyData.success) {
-                    alert('🎉 Subscription activated successfully! Customize your card with all unlocked features.');
-                  }
-                } catch (e) {
-                  console.warn("Verification notice:", e);
-                } finally {
-                  setIsProcessing(false);
-                  navigate('/card-dashbord', {
-                    state: {
-                      selectedPlan: plan.name,
-                      selectedAddons,
-                      addonsObject: selectedAddonsMap[plan.name] || {},
-                      billingCycle,
-                      totalPrice: finalPrice,
-                      userEmail
-                    }
-                  });
-                }
+      const options = {
+        key: RAZORPAY_KEY_ID,
+        amount: orderInfo.amount,
+        currency: orderInfo.currency || 'INR',
+        name: 'DigiCard Services',
+        description: `${plan.displayName} (${billingCycle}) with ${selectedAddons.length} add-on(s) - ₹${billedPrice}`,
+        order_id: orderInfo.id,
+        prefill: { email: userEmail },
+        handler: async function (paymentResponse) {
+          setIsProcessing(true);
+          try {
+            const verifyRes = await fetch(`${PAYMENT_URL}/verify-and-activate`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
               },
-              theme: { color: '#2563EB' },
-              modal: {
-                ondismiss: function () {
-                  setIsProcessing(false);
-                }
-              }
-            };
+              body: JSON.stringify({
+                razorpay_order_id: paymentResponse.razorpay_order_id,
+                razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                razorpay_signature: paymentResponse.razorpay_signature,
+                planId: plan._id,
+                planName: plan.name,
+                duration: billingCycle
+              })
+            });
+            const verifyData = await verifyRes.json();
 
-            const rzp = new window.Razorpay(options);
-            rzp.open();
-            return;
+            if (!verifyRes.ok || !verifyData.success) {
+              throw new Error(verifyData.message || 'Payment verification failed.');
+            }
+
+            localStorage.setItem('selected_plan', plan.name);
+            localStorage.setItem('selected_addons', JSON.stringify(selectedAddons));
+            localStorage.setItem('selected_plan_price', String(billedPrice));
+            localStorage.setItem('billing_cycle', billingCycle);
+            window.alert('Subscription activated successfully.');
+            navigate('/card-dashbord', {
+              state: {
+                selectedPlan: plan.name,
+                selectedAddons,
+                addonsObject: selectedAddonsMap[plan.name] || {},
+                billingCycle,
+                totalPrice: billedPrice,
+                userEmail
+              }
+            });
+          } catch (error) {
+            console.error('Subscription payment verification failed:', error);
+            window.alert(error.message || 'Payment verification failed. Please contact support if your payment was charged.');
+          } finally {
+            setIsProcessing(false);
+          }
+        },
+        theme: { color: '#2563EB' },
+        modal: {
+          ondismiss: function () {
+            setIsProcessing(false);
           }
         }
-      } catch (err) {
-        console.error('Subscription error:', err);
-      } finally {
-        setIsProcessing(false);
-      }
-    }
+      };
 
-    // Direct transition to dashboard with plan & active add-ons enabled
-    navigate('/card-dashbord', {
-      state: {
-        selectedPlan: plan.name,
-        selectedAddons,
-        addonsObject: selectedAddonsMap[plan.name] || {},
-        totalPrice: finalPrice,
-        billingCycle,
-        userEmail
-      }
-    });
+      const checkout = new window.Razorpay(options);
+      checkout.on('payment.failed', function (failure) {
+        setIsProcessing(false);
+        window.alert(failure.error?.description || 'Payment failed. Please try again.');
+      });
+      checkout.open();
+    } catch (error) {
+      console.error('Subscription checkout failed:', error);
+      window.alert(error.message || 'Could not start checkout. Please try again.');
+      setIsProcessing(false);
+    }
   };
 
   const getCategoryTheme = (plan) => {
@@ -1217,18 +1186,20 @@ const SubscriptionPlans = () => {
               {/* Metric 2: Amount & Invoicing */}
               <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
                 <div className="flex items-center justify-between text-slate-500 mb-2">
-                  <span className="text-xs font-medium">Subscription Rate</span>
+                  <span className="text-xs font-medium">
+                    {isSubTrial ? 'Renewal Total (Plan + Add-ons)' : 'Subscription Rate'}
+                  </span>
                   <Receipt className="w-4 h-4 text-emerald-600" />
                 </div>
                 <div className="text-base font-bold text-slate-900">
-                  ₹{Number(activeSubscription.amountPaid || activeSubscription.price || 500).toLocaleString('en-IN')}
+                  ₹{activeSubscriptionRate.toLocaleString('en-IN')}
                   <span className="text-xs font-normal text-slate-500 ml-1">
                     /{activeSubscription.duration === 'yearly' ? 'year' : 'mo'}
                   </span>
                 </div>
-                <div className="text-[11px] text-emerald-700 font-semibold mt-1 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {activeSubscription.isTrial && activeSubscription.paymentStatus !== 'success' ? '7-Day Free Trial' : 'Payment Verified (Success)'}
+                <div className={`text-[11px] font-semibold mt-1 flex items-center gap-1 ${isSubTrial ? 'text-amber-700' : 'text-emerald-700'}`}>
+                  {isSubTrial ? <Clock className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  {isTrialExpired ? 'Due now to renew' : isSubTrial ? 'Due after your 7-day free trial' : 'Payment Verified (Success)'}
                 </div>
                 <div className="text-[10px] text-slate-400 mt-2">
                   Official GST Invoice Ready
@@ -1383,7 +1354,7 @@ const SubscriptionPlans = () => {
                           {activeSubscription.duration || 'Monthly'}
                         </td>
                         <td className="px-4 py-3 font-bold text-slate-900">
-                          ₹{Number(activeSubscription.amountPaid || activeSubscription.price || (activeSubscription.isTrial ? 0 : 500)).toLocaleString('en-IN')}
+                          ₹{Number(activeSubscription.amountPaid || (activeSubscription.isTrial ? 0 : activeSubscription.price || 500)).toLocaleString('en-IN')}
                         </td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${

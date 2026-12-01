@@ -111,25 +111,38 @@ const Signup = () => {
         if (resolvedName) localStorage.setItem('user_name', resolvedName);
         if (resolvedToken) localStorage.setItem('token', resolvedToken);
 
-        const planToUse = location.state?.selectedPlan || 'Personal';
-        localStorage.setItem('selected_plan', planToUse);
-        if (location.state?.selectedAddons) {
-          localStorage.setItem('selected_addons', JSON.stringify(location.state.selectedAddons));
-        }
-        if (location.state?.totalPrice) {
-          localStorage.setItem('selected_plan_price', String(location.state.totalPrice));
+        const planToUse = location.state?.selectedPlan;
+        if (planToUse) {
+          localStorage.setItem('selected_plan', planToUse);
+          if (location.state?.selectedAddons) {
+            localStorage.setItem('selected_addons', JSON.stringify(location.state.selectedAddons));
+          }
+          if (location.state?.totalPrice) {
+            localStorage.setItem('selected_plan_price', String(location.state.totalPrice));
+          }
+        } else if (!franchiseContext) {
+          localStorage.setItem('signup_onboarding_step', 'identity');
+          localStorage.setItem('signup_onboarding_email', values.email.trim().toLowerCase());
         }
 
         // Trigger profile sync across Header and DropdownUser
         window.dispatchEvent(new Event('user-profile-updated'));
 
-        setMessage({ text: 'Account created successfully! Navigating to your card setup...', type: 'success', hasAccount: false });
+        setMessage({
+          text: planToUse
+            ? 'Account created successfully! Navigating to your card setup...'
+            : 'Account created successfully! Choose your identity to continue.',
+          type: 'success',
+          hasAccount: false
+        });
         formik.resetForm();
 
         // Navigate directly to the card form area (/create) with user details pre-populated
         setTimeout(() => {
           if (franchiseContext) {
             navigate("/signin/partner");
+          } else if (!planToUse) {
+            navigate("/choose-identity");
           } else {
             navigate("/create", {
               state: {

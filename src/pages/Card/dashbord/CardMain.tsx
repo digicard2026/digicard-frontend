@@ -386,7 +386,25 @@ const CardMain = () => {
 
   useEffect(() => {
     fetchUserData();
+    if (location.state?.activationScheduled && location.state?.scheduledPlan) {
+      showToast(`${getPlanDisplayName(location.state.scheduledPlan)} is paid and will start after your 7-day free trial.`);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!subscriptionData?.endDate || subscriptionData.status === "expired") return;
+
+    const subscriptionEndTime = new Date(subscriptionData.endDate).getTime();
+    if (!Number.isFinite(subscriptionEndTime)) return;
+
+    const refreshAtSubscriptionEnd = window.setInterval(() => {
+      if (Date.now() >= subscriptionEndTime) {
+        fetchUserData();
+      }
+    }, 60 * 1000);
+
+    return () => window.clearInterval(refreshAtSubscriptionEnd);
+  }, [subscriptionData?.endDate, subscriptionData?.status]);
 
   const isSubscriptionExpired = subscriptionData?.status === "expired" || subscriptionData?.daysLeft <= 0;
   const maxCards = subscriptionData?.maxCards || 10;
