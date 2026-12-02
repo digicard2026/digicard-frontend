@@ -82,6 +82,23 @@ const SignIn = () => {
         if (data.token) {
           localStorage.setItem('token', data.token);
         }
+        if (['identity', 'plan', 'invoice'].includes(data.onboardingStep)) {
+          localStorage.setItem('signup_onboarding_step', data.onboardingStep);
+          localStorage.setItem('signup_onboarding_email', loginData.email.trim().toLowerCase());
+          if (data.onboardingStep === 'invoice' && data.pendingOnboardingInvoice) {
+            localStorage.setItem(
+              'pending_plan_invoice',
+              JSON.stringify(data.pendingOnboardingInvoice)
+            );
+          }
+        } else if (data.onboardingStep === 'completed') {
+          const onboardingEmail = localStorage.getItem('signup_onboarding_email') || '';
+          if (onboardingEmail.trim().toLowerCase() === loginData.email.trim().toLowerCase()) {
+            localStorage.removeItem('signup_onboarding_step');
+            localStorage.removeItem('signup_onboarding_email');
+            localStorage.removeItem('pending_plan_invoice');
+          }
+        }
         window.dispatchEvent(new Event('user-profile-updated'));
 
         // Fetch user active subscription and purchased add-ons so logout/login restores them!
@@ -115,20 +132,50 @@ const SignIn = () => {
         
         // Navigate based on role
         setTimeout(() => {
-          if (data.role === 'customer') {
+          if (
+            data.role === 'customer' ||
+            ['identity', 'plan', 'invoice'].includes(data.onboardingStep)
+          ) {
             const pendingEmail = localStorage.getItem('signup_onboarding_email') || '';
-            const onboardingStep = localStorage.getItem('signup_onboarding_step');
-            const hasPendingInvoice = Boolean(localStorage.getItem('pending_plan_invoice'));
+            const storedOnboardingStep = localStorage.getItem('signup_onboarding_step');
+            const localOnboardingStep =
+              pendingEmail.trim().toLowerCase() === loginData.email.trim().toLowerCase()
+                ? storedOnboardingStep
+                : null;
+            const hasServerOnboardingState =
+              ['identity', 'plan', 'invoice', 'completed'].includes(data.onboardingStep);
+            const onboardingStep = hasServerOnboardingState
+              ? data.onboardingStep === 'completed' ? null : data.onboardingStep
+              : localOnboardingStep;
+            const hasPendingInvoice = Boolean(
+              data.pendingOnboardingInvoice || localStorage.getItem('pending_plan_invoice')
+            );
+            const shouldResumeInvoice = onboardingStep === 'invoice' && hasPendingInvoice;
             if (
-              pendingEmail.trim().toLowerCase() === loginData.email.trim().toLowerCase() &&
-              (onboardingStep === 'identity' || onboardingStep === 'plan' || onboardingStep === 'invoice')
+              (onboardingStep === 'identity' || onboardingStep === 'plan') ||
+              shouldResumeInvoice
             ) {
+              if (onboardingStep === 'identity' || onboardingStep === 'plan') {
+                localStorage.removeItem('selected_plan');
+                localStorage.removeItem('selected_addons');
+                localStorage.removeItem('selected_plan_price');
+              } else if (onboardingStep === 'invoice' && data.pendingOnboardingInvoice) {
+                localStorage.setItem(
+                  'pending_plan_invoice',
+                  JSON.stringify(data.pendingOnboardingInvoice)
+                );
+              }
               const onboardingPath = onboardingStep === 'identity'
                 ? '/choose-identity'
-                : onboardingStep === 'invoice' && hasPendingInvoice
+                : shouldResumeInvoice
                   ? '/subscription-invoice'
                   : '/choose-plan';
-              navigate(onboardingPath);
+              navigate(
+                onboardingPath,
+                shouldResumeInvoice && data.pendingOnboardingInvoice
+                  ? { state: { invoice: data.pendingOnboardingInvoice } }
+                  : undefined
+              );
               return;
             }
 

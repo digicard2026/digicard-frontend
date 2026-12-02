@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { CHECK_URL } from "../../utility/constants";
+import { CHECK_URL, USER_URL } from "../../utility/constants";
 import { 
   FaBuilding, 
   FaGem, 
@@ -672,9 +672,31 @@ const PlanSelection = () => {
       pendingOnboardingEmail.trim().toLowerCase() === userEmail.trim().toLowerCase();
 
     if (isTrialOnboarding) {
-      localStorage.setItem('pending_plan_invoice', JSON.stringify(invoice));
-      localStorage.setItem('signup_onboarding_step', 'invoice');
-      navigate('/subscription-invoice', { state: { invoice } });
+      setIsSavingSelection(true);
+      try {
+        const response = await fetch(`${USER_URL}/onboarding/invoice`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ invoice })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Could not save your plan invoice.');
+        }
+
+        localStorage.setItem('pending_plan_invoice', JSON.stringify(invoice));
+        localStorage.setItem('signup_onboarding_step', 'invoice');
+        navigate('/subscription-invoice', { state: { invoice } });
+      } catch (error) {
+        console.error('Could not save the selected plan invoice:', error);
+        window.alert(error.message || 'Could not save your plan invoice. Please try again.');
+      } finally {
+        setIsSavingSelection(false);
+      }
       return;
     }
 
@@ -746,6 +768,7 @@ const PlanSelection = () => {
         selectedPlan,
         selectedAddons: activeAddonsList,
         addonsObject: selectedAddons,
+        invoice,
         totalPrice: totalPrice,
         userEmail,
         createdBy: location.state?.createdBy,

@@ -70,7 +70,7 @@ const Signup = () => {
   const handleSignup = async (values) => {
     setIsLoading(true);
     setMessage({ text: '', type: '', hasAccount: false });
-    const planToUse = location.state?.selectedPlan || localStorage.getItem('selected_plan') || null;
+    const planToUse = location.state?.selectedPlan || null;
     let storedAddons = [];
     try {
       const parsedAddons = JSON.parse(localStorage.getItem('selected_addons') || '[]');
@@ -78,9 +78,11 @@ const Signup = () => {
     } catch (error) {
       console.warn('Could not restore selected plan add-ons for signup:', error);
     }
-    const selectedAddons = Array.isArray(location.state?.selectedAddons)
-      ? location.state.selectedAddons
-      : storedAddons;
+    const selectedAddons = planToUse
+      ? Array.isArray(location.state?.selectedAddons)
+        ? location.state.selectedAddons
+        : storedAddons
+      : [];
     
     try {
       const res = await fetch(`${API_URL}/api/v1/user/sign-up`, {
@@ -129,47 +131,65 @@ const Signup = () => {
           if (totalPrice !== null && totalPrice !== undefined) {
             localStorage.setItem('selected_plan_price', String(totalPrice));
           }
+          localStorage.setItem('signup_onboarding_step', 'plan');
+          localStorage.setItem('signup_onboarding_email', values.email.trim().toLowerCase());
         } else if (!franchiseContext) {
+          localStorage.removeItem('selected_plan');
+          localStorage.removeItem('selected_addons');
+          localStorage.removeItem('selected_plan_price');
+          localStorage.removeItem('pending_plan_invoice');
+          localStorage.removeItem('selected_identity');
           localStorage.setItem('signup_onboarding_step', 'identity');
           localStorage.setItem('signup_onboarding_email', values.email.trim().toLowerCase());
+        }
+
+        const pendingInvoice = planToUse && location.state?.invoice
+          ? { ...location.state.invoice, userEmail: values.email }
+          : null;
+        if (pendingInvoice) {
+          const invoiceResponse = await fetch(`${API_URL}/api/v1/user/onboarding/invoice`, {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(resolvedToken ? { Authorization: `Bearer ${resolvedToken}` } : {})
+            },
+            body: JSON.stringify({ invoice: pendingInvoice })
+          });
+          const invoiceResult = await invoiceResponse.json();
+          if (!invoiceResponse.ok || !invoiceResult.success) {
+            throw new Error(invoiceResult.message || 'Could not save your plan invoice.');
+          }
+
+          localStorage.setItem('pending_plan_invoice', JSON.stringify(pendingInvoice));
+          localStorage.setItem('signup_onboarding_step', 'invoice');
         }
 
         // Trigger profile sync across Header and DropdownUser
         window.dispatchEvent(new Event('user-profile-updated'));
 
         setMessage({
-          text: planToUse
-            ? 'Account created successfully! Navigating to your card setup...'
+          text: pendingInvoice
+            ? 'Account created successfully! Review your invoice to continue.'
+            : planToUse
+              ? 'Account created successfully! Continue to plan selection.'
             : 'Account created successfully! Choose your identity to continue.',
           type: 'success',
           hasAccount: false
         });
         formik.resetForm();
 
-        // Navigate directly to the card form area (/create) with user details pre-populated
+        // Keep plan and invoice selection ahead of card creation.
         setTimeout(() => {
           if (franchiseContext) {
             navigate("/signin/partner");
           } else if (!planToUse) {
             navigate("/choose-identity");
+          } else if (pendingInvoice) {
+            navigate('/subscription-invoice', { state: { invoice: pendingInvoice } });
           } else {
-            const addonsObject = location.state?.addonsObject || selectedAddons.reduce((result, addon) => {
-              result[addon] = true;
-              return result;
-            }, {});
-            navigate("/create", {
-              state: {
-                selectedPlan: planToUse,
-                selectedAddons,
-                addonsObject,
-                totalPrice: location.state?.totalPrice ?? localStorage.getItem('selected_plan_price') ?? null,
-                userEmail: values.email,
-                firstName: resolvedFirstName,
-                lastName: resolvedLastName,
-                name: resolvedName,
-                createdBy: franchiseContext?.createdBy || location.state?.createdBy || "",
-                fromPartnerDashboard: location.state?.fromPartnerDashboard || false,
-              },
+            navigate('/choose-plan', {
+              state: { selectedPlan: planToUse, selectedAddons }
             });
           }
         }, 800);
@@ -226,26 +246,19 @@ const Signup = () => {
     if (franchiseContext) {
       navigate("/signin/partner");
     } else {
-      const parsed = parseEmailToNameAndInitials(userEmail);
-      const planToUse = location.state?.selectedPlan || localStorage.getItem('selected_plan') || 'Personal';
-      const fName = localStorage.getItem('user_first_name') || parsed.firstName || '';
-      const lName = localStorage.getItem('user_last_name') || parsed.lastName || '';
-      const fullName = localStorage.getItem('user_name') || parsed.name || 'User';
+      const planToUse = location.state?.selectedPlan;
+      if (!planToUse) {
+        navigate("/choose-identity");
+        return;
+      }
 
-      navigate("/create", {
-        state: {
-          selectedPlan: planToUse,
-          selectedAddons: location.state?.selectedAddons || JSON.parse(localStorage.getItem('selected_addons') || '[]'),
-          addonsObject: location.state?.addonsObject || {},
-          totalPrice: location.state?.totalPrice || localStorage.getItem('selected_plan_price') || null,
-          userEmail,
-          firstName: fName,
-          lastName: lName,
-          name: fullName,
-          createdBy: location.state?.createdBy || "",
-          fromPartnerDashboard: location.state?.fromPartnerDashboard || false,
-        },
-      });
+      if (location.state?.invoice) {
+        navigate('/subscription-invoice', {
+          state: { invoice: { ...location.state.invoice, userEmail } }
+        });
+      } else {
+        navigate('/choose-plan', { state: { selectedPlan: planToUse } });
+      }
     }
   };
 
@@ -328,7 +341,7 @@ const Signup = () => {
               <div className="text-center mb-10">
                 <h1 className="text-2xl font-bold text-black dark:text-white">
                   {franchiseContext ? "Create Partner Account" :
-                   (location.state?.selectedPlan || localStorage.getItem('selected_plan')) ? "Create Your Account" : "Sign Up"}
+                   location.state?.selectedPlan ? "Create Your Account" : "Sign Up"}
                 </h1>
               </div>
 
