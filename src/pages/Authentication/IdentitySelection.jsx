@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   Building2,
   UserRound,
 } from "lucide-react";
+import { USER_URL } from "../../utility/constants";
 
 const identityOptions = [
   {
@@ -33,20 +34,44 @@ const identityOptions = [
 
 const IdentitySelection = () => {
   const navigate = useNavigate();
+  const [isSaving, setIsSaving] = useState(false);
+  const [selectionError, setSelectionError] = useState("");
 
   useEffect(() => {
     document.title = "Choose Your Identity | REVA-YAH ONE";
   }, []);
 
-  const handleSelect = (identity) => {
-    localStorage.removeItem("selected_plan");
-    localStorage.removeItem("selected_addons");
-    localStorage.removeItem("selected_plan_price");
-    localStorage.setItem("selected_identity", identity.value);
-    localStorage.setItem("signup_onboarding_step", "plan");
-    navigate("/choose-plan", {
-      state: { selectedIdentity: identity.value },
-    });
+  const handleSelect = async (identity) => {
+    setIsSaving(true);
+    setSelectionError("");
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${USER_URL}/onboarding/identity-selected`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not save your identity selection.");
+      }
+
+      localStorage.removeItem("selected_plan");
+      localStorage.removeItem("selected_addons");
+      localStorage.removeItem("selected_plan_price");
+      localStorage.setItem("selected_identity", identity.value);
+      localStorage.setItem("signup_onboarding_step", "plan");
+      navigate("/choose-plan", {
+        state: { selectedIdentity: identity.value },
+      });
+    } catch (error) {
+      console.error("Could not save identity selection:", error);
+      setSelectionError(error.message || "Could not save your identity selection. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -106,6 +131,7 @@ const IdentitySelection = () => {
                   key={identity.value}
                   type="button"
                   onClick={() => handleSelect(identity)}
+                  disabled={isSaving}
                   className="group relative flex min-h-64 flex-col items-start rounded-2xl border border-slate-200 bg-white/90 p-6 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-blue-300 hover:shadow-xl hover:shadow-blue-900/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:p-7"
                 >
                   <span className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-600 group-hover:text-white">
@@ -129,6 +155,11 @@ const IdentitySelection = () => {
             })}
           </section>
 
+          {selectionError && (
+            <p role="alert" className="mt-5 text-center text-sm font-medium text-red-600">
+              {selectionError}
+            </p>
+          )}
           <p className="mt-7 text-center text-xs text-slate-500 sm:text-sm">
             You can personalize your identity and choose a plan in the next step.
           </p>

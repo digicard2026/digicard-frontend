@@ -9,7 +9,7 @@ import {
   FileText,
   ShieldCheck
 } from 'lucide-react';
-import { CHECK_URL, PAYMENT_URL } from '../../utility/constants';
+import { CHECK_URL, PAYMENT_URL, USER_URL } from '../../utility/constants';
 
 const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || '';
 
@@ -81,7 +81,18 @@ const SubscriptionInvoice = () => {
     }
   }, [navigate, validInvoice]);
 
-  const clearOnboarding = () => {
+  const clearOnboarding = async () => {
+    const token = localStorage.getItem('token') || '';
+    const response = await fetch(`${USER_URL}/onboarding/completed`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Could not save onboarding completion.');
+    }
+
     localStorage.removeItem('pending_plan_invoice');
     localStorage.removeItem('signup_onboarding_step');
     localStorage.removeItem('signup_onboarding_email');
@@ -132,7 +143,7 @@ const SubscriptionInvoice = () => {
       localStorage.setItem('selected_addons', JSON.stringify(addons.map((addon) => addon.key)));
       localStorage.setItem('selected_plan_price', String(invoice.totalPrice));
       localStorage.setItem('billing_cycle', invoice.billingCycle || 'monthly');
-      clearOnboarding();
+      await clearOnboarding();
 
       if (result.trialExpired) {
         navigate('/pricing');
@@ -222,7 +233,7 @@ const SubscriptionInvoice = () => {
               throw new Error(verifyData.message || 'Payment verification failed.');
             }
 
-            clearOnboarding();
+            await clearOnboarding();
             if (verifyData.activationScheduled) {
               navigate('/card-dashbord', {
                 state: {
