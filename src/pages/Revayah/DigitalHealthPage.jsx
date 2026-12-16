@@ -123,12 +123,16 @@ const VALUE_PILLARS = [
   }
 ];
 
+const HEALTHCARE_APP_URL = "https://health.revayah.one";
+
 const DigitalHealthPage = () => {
   const [selectedSolution, setSelectedSolution] = useState(null);
 
+  /*
   const scrollToSolutions = () => {
     document.getElementById("health-solutions")?.scrollIntoView({ behavior: "smooth" });
   };
+  */
 
   const scrollToDoctors = () => {
     document.getElementById("doctors-clinics")?.scrollIntoView({ behavior: "smooth" });
@@ -166,13 +170,18 @@ const DigitalHealthPage = () => {
 
                 {/* Action Buttons */}
                 <div className="flex flex-wrap items-center gap-3 mb-8">
-                  <button
-                    onClick={scrollToSolutions}
+                  {/* Previous same-page flow retained for testing rollback:
+                  <button onClick={scrollToSolutions}>Explore Solutions</button>
+                  */}
+                  <a
+                    href={HEALTHCARE_APP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-all active:scale-95"
                   >
                     <span>Explore Solutions</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  </a>
 
                   <button
                     onClick={scrollToDoctors}
