@@ -17,7 +17,7 @@ const Signup = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
-  
+
   const [isRegistered, setIsRegistered] = useState(false);
   const [franchiseContext, setFranchiseContext] = useState(null);
   const [emailSent, setEmailSent] = useState(false);
@@ -34,7 +34,7 @@ const Signup = () => {
         franchiseName: location.state.franchiseName,
       });
     }
-    
+
     const bodyElement = document.body;
     bodyElement.classList.add('font-public');
     document.title = "Sign Up | Digi_card";
@@ -83,7 +83,7 @@ const Signup = () => {
         ? location.state.selectedAddons
         : storedAddons
       : [];
-    
+
     try {
       const res = await fetch(`${API_URL}/api/v1/user/sign-up`, {
         method: "POST",
@@ -173,7 +173,7 @@ const Signup = () => {
             ? 'Account created successfully! Review your invoice to continue.'
             : planToUse
               ? 'Account created successfully! Continue to plan selection.'
-            : 'Account created successfully! Choose your identity to continue.',
+              : 'Account created successfully! Choose your identity to continue.',
           type: 'success',
           hasAccount: false
         });
@@ -194,18 +194,18 @@ const Signup = () => {
           }
         }, 800);
       } else {
-        const isEmailExists = res.status === 409 || 
+        const isEmailExists = res.status === 409 ||
           (data.error && /already exists|email_exists|already registered/i.test(data.error));
 
         if (isEmailExists) {
-          setMessage({ 
-            text: 'An account with this email already exists.', 
+          setMessage({
+            text: 'An account with this email already exists.',
             type: 'error',
             hasAccount: true
           });
         } else {
-          setMessage({ 
-            text: data.error || 'Signup failed. Please try again.', 
+          setMessage({
+            text: data.error || 'Signup failed. Please try again.',
             type: 'error',
             hasAccount: false
           });
@@ -213,8 +213,8 @@ const Signup = () => {
       }
     } catch (error) {
       console.error('Signup error:', error);
-      setMessage({ 
-        text: 'Something went wrong. Please try again later.', 
+      setMessage({
+        text: 'Something went wrong. Please try again later.',
         type: 'error',
         hasAccount: false
       });
@@ -267,7 +267,7 @@ const Signup = () => {
       <React.Fragment>
         {/* Blue overlay background */}
         <div className="absolute inset-0 bg-blue-900 z-0"></div>
-        
+
         <div className="relative flex flex-col w-full overflow-hidden xl:flex-row to-custom-800 bg-gradient-to-r from-custom-900 dark:to-custom-900 dark:from-custom-950">
           <ModernImage />
           <div className="min-h-[calc(100vh_-_theme('spacing.4')_*_2)] mx-3 lg:w-[35rem] shrink-0 px-6 py-6 flex items-center justify-center m-4 bg-white dark:bg-zink-800 rounded-lg z-10 relative dark:text-zink-100 md:mx-auto xl:mx-4 dark:border-zink-700 shadow-lg">
@@ -281,13 +281,12 @@ const Signup = () => {
                 <div id="successAlert" className={`p-3 mb-3 text-sm text-blue-600 rounded-lg bg-gray-100 dark:bg-gray-500/20 dark:border-gray-500/50 dark:text-black`}>
                   A verification link has been sent to <strong className="font-medium">{userEmail}</strong>.
                 </div>
-                
+
                 {message.text && (
-                  <div className={`p-3 mb-3 text-xs rounded-lg ${
-                    message.type === 'error' 
-                      ? 'text-red-800 border border-red-300 bg-red-100 dark:bg-red-500/20 dark:border-red-500/50 dark:text-red-400'
-                      : 'text-green-800 border border-green-300 bg-green-100 dark:bg-green-500/20 dark:border-green-500/50 dark:text-green-400'
-                  }`}>
+                  <div className={`p-3 mb-3 text-xs rounded-lg ${message.type === 'error'
+                    ? 'text-red-800 border border-red-300 bg-red-100 dark:bg-red-500/20 dark:border-red-500/50 dark:text-red-400'
+                    : 'text-green-800 border border-green-300 bg-green-100 dark:bg-green-500/20 dark:border-green-500/50 dark:text-green-400'
+                    }`}>
                     {message.text}
                   </div>
                 )}
@@ -331,7 +330,7 @@ const Signup = () => {
     <React.Fragment>
       {/* Blue overlay background */}
       <div className="absolute inset-0 bg-blue-900 z-0"></div>
-      
+
       <div className="relative flex flex-col w-full overflow-hidden xl:flex-row to-custom-800 bg-gradient-to-r from-custom-900 dark:to-custom-900 dark:from-custom-950">
         <ModernImage />
         <div className="min-h-[calc(100vh_-_theme('spacing.4')_*_2)] mx-3 lg:w-[40rem] shrink-0 px-6 py-6 flex items-center justify-center m-4 bg-white dark:bg-zink-800 rounded-lg z-10 relative dark:text-zink-100 md:mx-auto xl:mx-4 dark:border-zink-700 shadow-lg">
@@ -341,7 +340,7 @@ const Signup = () => {
               <div className="text-center mb-10">
                 <h1 className="text-2xl font-bold text-black dark:text-white">
                   {franchiseContext ? "Create Partner Account" :
-                   location.state?.selectedPlan ? "Create Your Account" : "Sign Up"}
+                    location.state?.selectedPlan ? "Create Your Account" : "Sign Up"}
                 </h1>
               </div>
 
@@ -454,15 +453,14 @@ const Signup = () => {
 
                 {/* Status / Error Message */}
                 {message.text && (
-                  <p className={`text-xs ${
-                    message.type === 'error' ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
-                  }`}>
+                  <p className={`text-xs ${message.type === 'error' ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
+                    }`}>
                     <span>{message.text} </span>
                     {message.hasAccount && (
                       <span className="text-slate-700 dark:text-zinc-300">
                         Already have an account?{" "}
-                        <Link 
-                          to={franchiseContext ? "/signin/partner" : "/signin"} 
+                        <Link
+                          to={franchiseContext ? "/signin/partner" : "/signin"}
                           className="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline transition-colors"
                         >
                           Sign In
@@ -492,7 +490,7 @@ const Signup = () => {
                 <p className="text-gray-700 dark:text-zink-300 text-sm">
                   Already have an account?{" "}
                   <Link to={franchiseContext ? "/signin/partner" : "/signin"} className="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors">
-                   Sign In
+                    Sign In
                   </Link>
                 </p>
               </div>

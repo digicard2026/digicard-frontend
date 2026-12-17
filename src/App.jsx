@@ -6,6 +6,7 @@ import PageTitle from './components/PageTitle';
 import SignIn from './pages/Authentication/SignIn';
 import SignUp from './pages/Authentication/SignUp';
 import IdentitySelection from './pages/Authentication/IdentitySelection';
+import ProIdentityFeatures from './pages/Authentication/ProIdentityFeatures';
 import ForgotPage from './pages/Authentication/ForgotPage'
 import Calendar from './pages/Calendar';
 import Chart from './pages/Chart';
@@ -65,9 +66,9 @@ import FranchiseSignIn from './pages/Authentication/FranchiseSignIn';
 import FranchiseDashboard from './pages/Dashboard/FranchisedashBoard';
 import Home from './components/ui/index';
 import PartnerDashboard from './pages/Dashboard/PartnerDashboard';
-import CardDashbord from  './pages/Card/dashbord/CardMain';
+import CardDashbord from './pages/Card/dashbord/CardMain';
 import RevayahHome from './pages/Revayah/RevayahHome';
-import SubscriptionPlans from  './pages/Card/SubscriptionPlans';
+import SubscriptionPlans from './pages/Card/SubscriptionPlans';
 import PartnerSignUp from './pages/Authentication/PartnerSignUp';
 import DigitalCards from './pages/Product/DigitalCards';
 import PublicLayout from './layout/PublicLayout';
@@ -504,7 +505,7 @@ function App() {
       <Route path="/calls"element={<ProtectedRoute allowedRoles={['agent']}> <PageTitle title="Calls | UConnect Admin Dashboard" /> <DefaultLayout><Calls /></DefaultLayout> </ ProtectedRoute>} />
       <Route path='/leads/:campaignId' element={<ProtectedRoute allowedRoles={['agent']}> <PageTitle title="Leads | UConnect Admin Dashboard" /> <DefaultLayout><Leads /></DefaultLayout> </ ProtectedRoute>} />
       <Route path='/leads/details/:_id' element={<ProtectedRoute allowedRoles={['agent']}> <PageTitle title="Details | UConnect Admin Dashboard" /> <DefaultLayout><LeadTabs /></DefaultLayout> </ ProtectedRoute>} /> */}
-     
+
       {/* <Route 
   path="/" 
   element={
@@ -515,56 +516,56 @@ function App() {
   } 
 /> */}
 
-        <Route path="/" element={<RevayahHome />} />
-         <Route path="/revayah-resume-builder" element={<ResumeBuilder />} />
-        {/* <Route path="/revayah-business-card" element={<PublicLayout><Home/></PublicLayout>} /> */}
-                <Route path="/revayah-business-card" element={<Home/>} />
-                <Route path="/partner-opportunities" element={<PartnerOpportunities/>} />
-        <Route path="/digital-identity" element={<DigitalIdentityPage />} />
-        <Route path="/revayah-digital-identity" element={<DigitalIdentityPage />} />
-        <Route path="/identity" element={<DigitalIdentityPage />} />
-        <Route path="/digital-tools" element={<DigitalToolsPage />} />
-        <Route path="/industry-solutions" element={<IndustrySolutionsPage />} />
-        <Route path="/revayah-industry-solutions" element={<IndustrySolutionsPage />} />
-        <Route path="/digital-health" element={<DigitalHealthPage />} />
-        <Route path="/revayah-digital-health" element={<DigitalHealthPage />} />
-        <Route path="/academy" element={<OneAcademyPage />} />
-        <Route path="/one-academy" element={<OneAcademyPage />} />
-        <Route path="/revayah-academy" element={<OneAcademyPage />} />
+      <Route path="/" element={<RevayahHome />} />
+      <Route path="/revayah-resume-builder" element={<ResumeBuilder />} />
+      {/* <Route path="/revayah-business-card" element={<PublicLayout><Home/></PublicLayout>} /> */}
+      <Route path="/revayah-business-card" element={<Home />} />
+      <Route path="/partner-opportunities" element={<PartnerOpportunities />} />
+      <Route path="/digital-identity" element={<DigitalIdentityPage />} />
+      <Route path="/revayah-digital-identity" element={<DigitalIdentityPage />} />
+      <Route path="/identity" element={<DigitalIdentityPage />} />
+      <Route path="/digital-tools" element={<DigitalToolsPage />} />
+      <Route path="/industry-solutions" element={<IndustrySolutionsPage />} />
+      <Route path="/revayah-industry-solutions" element={<IndustrySolutionsPage />} />
+      <Route path="/digital-health" element={<DigitalHealthPage />} />
+      <Route path="/revayah-digital-health" element={<DigitalHealthPage />} />
+      <Route path="/academy" element={<OneAcademyPage />} />
+      <Route path="/one-academy" element={<OneAcademyPage />} />
+      <Route path="/revayah-academy" element={<OneAcademyPage />} />
 
-        <Route path="/revayah-digital-cards" element={<DigitalCards/>} />
-        <Route path="/create" element={<DefaultLayout><CreateCard /></DefaultLayout>} />
-        <Route path="/preview" element={<DefaultLayout> <PreviewCard /> </DefaultLayout>} />
-        <Route path="/card/public" element={<PublicCard />} />
-        <Route path="/preview/:urlSlug" element={<PreviewCard />} />
-        <Route path="/signin" element={<SignIn />} />
-        <Route path="/choose-plan" element={<PlanSelection />} />
-        <Route
-          path="/subscription-invoice"
-          element={
-            <>
-              <PageTitle title="Plan invoice | DigiCard" />
-              <SubscriptionInvoice />
-            </>
-          }
-        />
-        <Route path="/signin/partner" element={<FranchiseSignIn />} />
-        <Route path="/signin/franchise" element={<FranchiseSignIn />} />
+      <Route path="/revayah-digital-cards" element={<DigitalCards />} />
+      <Route path="/create" element={<DefaultLayout><CreateCard /></DefaultLayout>} />
+      <Route path="/preview" element={<DefaultLayout> <PreviewCard /> </DefaultLayout>} />
+      <Route path="/card/public" element={<PublicCard />} />
+      <Route path="/preview/:urlSlug" element={<PreviewCard />} />
+      <Route path="/signin" element={<SignIn />} />
+      <Route path="/choose-plan" element={<PlanSelection />} />
+      <Route
+        path="/subscription-invoice"
+        element={
+          <>
+            <PageTitle title="Plan invoice | DigiCard" />
+            <SubscriptionInvoice />
+          </>
+        }
+      />
+      <Route path="/signin/partner" element={<FranchiseSignIn />} />
+      <Route path="/signin/franchise" element={<FranchiseSignIn />} />
 
       {/* <Route path="/ui" element={<HHome/>} /> */}
-     
-          <Route
+
+      <Route
         path="forgot"
         element={
           <>
             <PageTitle title="ForgotPage | Digi_card Admin Dashboard" />
             <ForgotPage />
-            
+
 
           </>
         }
       />
-        <Route
+      <Route
         path="/reset-password"
         element={
           <>
@@ -575,23 +576,23 @@ function App() {
         }
       />
 
-        <Route
+      <Route
         path="/register"
         element={
           <>
             <PageTitle title="Registration Page" />
-            <RegistrationPage/>
+            <RegistrationPage />
 
           </>
         }
       />
 
-       <Route
+      <Route
         path="/signup"
         element={
           <>
             <PageTitle title="SignUp page" />
-            <SignUp/>
+            <SignUp />
 
           </>
         }
@@ -599,7 +600,8 @@ function App() {
 
       <Route
         path="/choose-identity"
-        element={<IdentitySelection />}
+        element={<IdentitySelection />} />
+      <Route path="/pro-identity-features" element={<ProIdentityFeatures />}
       />
 
       <Route
@@ -622,15 +624,15 @@ function App() {
         }
       />
 
-     <Route
-  path="/EmailVerify/:token"
-  element={
-    <>
-      <PageTitle title="EmailVerify | Digi_Card Admin Dashboard" />
-      <EmailVerify />
-    </>
-  }
-/>
+      <Route
+        path="/EmailVerify/:token"
+        element={
+          <>
+            <PageTitle title="EmailVerify | Digi_Card Admin Dashboard" />
+            <EmailVerify />
+          </>
+        }
+      />
       <Route
         path="/card-dashbord"
         element={
@@ -641,89 +643,89 @@ function App() {
         }
       />
 
-        <Route path="/pricing" element={ <DefaultLayout>  <SubscriptionPlans /> </DefaultLayout> } />
-        <Route path="/signup/partner" element={<><PageTitle title="SignUp page" /><PartnerSignUp/> </> } />
-           <Route path="/partner-registration" element={<PartnerRegistrationPage />} />
-            <Route path="/franchise/signup" element={<SignupForm />} />
-        <Route
-          path="/admin-dashboard"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <PageTitle title="Admin Dashboard | DigiCard" />
-              <DefaultLayout>
-                <AdminDashBoard />
-              </DefaultLayout>
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/admin-dashbord" element={<Navigate to="/admin-dashboard" replace />} />
-       <Route path="/signin/admin" element={<AdminSignin />} />
+      <Route path="/pricing" element={<DefaultLayout>  <SubscriptionPlans /> </DefaultLayout>} />
+      <Route path="/signup/partner" element={<><PageTitle title="SignUp page" /><PartnerSignUp /> </>} />
+      <Route path="/partner-registration" element={<PartnerRegistrationPage />} />
+      <Route path="/franchise/signup" element={<SignupForm />} />
+      <Route
+        path="/admin-dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <PageTitle title="Admin Dashboard | DigiCard" />
+            <DefaultLayout>
+              <AdminDashBoard />
+            </DefaultLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route path="/admin-dashbord" element={<Navigate to="/admin-dashboard" replace />} />
+      <Route path="/signin/admin" element={<AdminSignin />} />
 
-        {/* Sidebar Navigation Coming Soon Pages */}
-        <Route
-          path="/cards"
-          element={
-            <DefaultLayout>
-              <PageTitle title="My Cards | DigiCard" />
-              <ComingSoon
-                feature="My Cards"
-                description="Manage, customize, and publish your digital business cards with QR code generators and NFC pairing."
-              />
-            </DefaultLayout>
-          }
-        />
-        <Route
-          path="/analytics"
-          element={
-            <DefaultLayout>
-              <PageTitle title="Analytics | DigiCard" />
-              <ComingSoon
-                feature="Analytics & Performance"
-                description="Real-time telemetry, engagement metrics, contact downloads, and link interaction tracking."
-              />
-            </DefaultLayout>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <DefaultLayout>
-              <PageTitle title="Profile | DigiCard" />
-              <ComingSoon
-                feature="Account Profile"
-                description="Manage your personal profile, credentials, contact details, and security preferences."
-              />
-            </DefaultLayout>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <DefaultLayout>
-              <PageTitle title="Settings | DigiCard" />
-              <ComingSoon
-                feature="Settings & Preferences"
-                description="Configure notifications, team permissions, regional parameters, and API integrations."
-              />
-            </DefaultLayout>
-          }
-        />
-        <Route
-          path="/support"
-          element={
-            <DefaultLayout>
-              <PageTitle title="Help & Support | DigiCard" />
-              <ComingSoon
-                feature="Help & Support"
-                description="Browse documentation, submit support tickets, and connect with priority customer assistance."
-              />
-            </DefaultLayout>
-          }
-        />
+      {/* Sidebar Navigation Coming Soon Pages */}
+      <Route
+        path="/cards"
+        element={
+          <DefaultLayout>
+            <PageTitle title="My Cards | DigiCard" />
+            <ComingSoon
+              feature="My Cards"
+              description="Manage, customize, and publish your digital business cards with QR code generators and NFC pairing."
+            />
+          </DefaultLayout>
+        }
+      />
+      <Route
+        path="/analytics"
+        element={
+          <DefaultLayout>
+            <PageTitle title="Analytics | DigiCard" />
+            <ComingSoon
+              feature="Analytics & Performance"
+              description="Real-time telemetry, engagement metrics, contact downloads, and link interaction tracking."
+            />
+          </DefaultLayout>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <DefaultLayout>
+            <PageTitle title="Profile | DigiCard" />
+            <ComingSoon
+              feature="Account Profile"
+              description="Manage your personal profile, credentials, contact details, and security preferences."
+            />
+          </DefaultLayout>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <DefaultLayout>
+            <PageTitle title="Settings | DigiCard" />
+            <ComingSoon
+              feature="Settings & Preferences"
+              description="Configure notifications, team permissions, regional parameters, and API integrations."
+            />
+          </DefaultLayout>
+        }
+      />
+      <Route
+        path="/support"
+        element={
+          <DefaultLayout>
+            <PageTitle title="Help & Support | DigiCard" />
+            <ComingSoon
+              feature="Help & Support"
+              description="Browse documentation, submit support tickets, and connect with priority customer assistance."
+            />
+          </DefaultLayout>
+        }
+      />
 
     </Routes>
 
-    
+
 
 
 

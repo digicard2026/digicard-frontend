@@ -1,19 +1,28 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { CHECK_URL, USER_URL } from "../../utility/constants";
-import { 
-  FaBuilding, 
-  FaGem, 
-  FaCrown, 
-  FaCheck, 
-  FaUserTie, 
-  FaBriefcase, 
-  FaStore, 
+import {
+  FaBuilding,
+  FaGem,
+  FaCrown,
+  FaCheck,
+  FaUserTie,
+  FaBriefcase,
+  FaStore,
   FaGlobe,
   FaBolt,
   FaShieldAlt,
   FaArrowRight
 } from "react-icons/fa";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Minus,
+  Plus,
+  Sparkles,
+  X
+} from "lucide-react";
 
 // Base Personal Allowed Fields (Tier 1)
 const personalAllowed = [
@@ -307,6 +316,14 @@ const addonPrices = {
   docsManager: 150
 };
 
+const serviceFeatures = [
+  { key: 'nfcCardService', name: 'NFC Card Service', description: 'NFC card setup and digital profile linking' },
+  { key: 'multiWebsiteSetup', name: 'Custom Multi-Website Setup', description: 'Connect and organize multiple websites' },
+  { key: 'customCardSetup', name: 'Custom Card Setup', description: 'Set up a personalized digital card layout' },
+  { key: 'profileReaction', name: 'Custom Profile Reaction', description: 'Add custom reactions to your digital profile' }
+];
+const serviceFeaturePrice = 200;
+
 const planPrices = {
   'Personal': '₹500/month',
   'Business': '₹800/month',
@@ -469,6 +486,8 @@ const PlanSelection = () => {
   );
   const [activeCategory, setActiveCategory] = useState('all');
   const [isSavingSelection, setIsSavingSelection] = useState(false);
+  const [isServicesDrawerOpen, setIsServicesDrawerOpen] = useState(false);
+  const [showIncludedInDrawer, setShowIncludedInDrawer] = useState(false);
   const [lockedSelection, setLockedSelection] = useState(null);
   const [isCheckingPlanLock, setIsCheckingPlanLock] = useState(Boolean(localStorage.getItem('token')));
   const [planLockError, setPlanLockError] = useState('');
@@ -505,6 +524,24 @@ const PlanSelection = () => {
       }
     });
     return initialAddons;
+  });
+  const [selectedServices, setSelectedServices] = useState(() => {
+    let storedServices = [];
+    try {
+      const parsedServices = JSON.parse(localStorage.getItem('selected_services') || '[]');
+      if (Array.isArray(parsedServices)) storedServices = parsedServices;
+    } catch (error) {
+      console.warn('Could not restore selected services:', error);
+    }
+
+    const previouslySelected = Array.isArray(location.state?.selectedServices)
+      ? location.state.selectedServices
+      : (Array.isArray(location.state?.selectedAddons)
+        ? location.state.selectedAddons.filter((key) => serviceFeatures.some((service) => service.key === key))
+        : storedServices);
+    return Object.fromEntries(
+      serviceFeatures.map((service) => [service.key, previouslySelected.includes(service.key)])
+    );
   });
 
   const resolvePlanKey = (rawPlanName) => {
@@ -557,10 +594,14 @@ const PlanSelection = () => {
         const selectedAddonKeys = addons
           .map((addon) => Object.keys(selectedAddons).find((key) => normalize(key) === normalize(addon)))
           .filter(Boolean);
+        const selectedServiceKeys = serviceFeatures
+          .filter((service) => addons.some((addon) => normalize(service.key) === normalize(addon)))
+          .map((service) => service.key);
 
         if (isMounted) {
           localStorage.setItem('selected_plan', planKey);
-          localStorage.setItem('selected_addons', JSON.stringify(selectedAddonKeys));
+          localStorage.setItem('selected_addons', JSON.stringify([...selectedAddonKeys, ...selectedServiceKeys]));
+          localStorage.setItem('selected_services', JSON.stringify(selectedServiceKeys));
           setSelectedPlan(planKey);
           setSelectedAddons((current) => {
             const next = { ...current };
@@ -572,6 +613,9 @@ const PlanSelection = () => {
             });
             return next;
           });
+          setSelectedServices(Object.fromEntries(
+            serviceFeatures.map((service) => [service.key, selectedServiceKeys.includes(service.key)])
+          ));
           setLockedSelection({ planName: planKey });
         }
       } catch (error) {
@@ -588,6 +632,25 @@ const PlanSelection = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isServicesDrawerOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsServicesDrawerOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isServicesDrawerOpen]);
+
   const getPlanAddonTotal = (planKey) => {
     const planInfo = planAddonsMap[planKey];
     if (!planInfo) return 0;
@@ -598,12 +661,16 @@ const PlanSelection = () => {
     return sum;
   };
 
+  const getPlanServiceTotal = () =>
+    serviceFeatures.reduce((total, service) =>
+      total + (selectedServices[service.key] ? serviceFeaturePrice : 0), 0);
+
   const getPlanTotalPriceNumber = (key) => {
     const planInfo = planAddonsMap[key];
     if (planInfo) {
-      return planInfo.basePrice + getPlanAddonTotal(key);
+      return planInfo.basePrice + getPlanAddonTotal(key) + getPlanServiceTotal();
     }
-    return parseInt((planPrices[key] || '1200').replace(/[^0-9]/g, '')) || 1200;
+    return (parseInt((planPrices[key] || '1200').replace(/[^0-9]/g, '')) || 1200) + getPlanServiceTotal();
   };
 
   const getPlanPriceDisplay = (key) => {
@@ -620,9 +687,39 @@ const PlanSelection = () => {
     }));
   };
 
+  const handleToggleService = (serviceKey) => {
+    if (lockedSelection || isCheckingPlanLock || planLockError) return;
+    setSelectedServices((current) => ({
+      ...current,
+      [serviceKey]: !current[serviceKey]
+    }));
+  };
+
+  const handleClearPlanAddons = () => {
+    if (lockedSelection || isCheckingPlanLock || planLockError || !selectedPlan) return;
+    const planAddons = planAddonsMap[selectedPlan]?.list || [];
+    if (!planAddons.length) return;
+    setSelectedAddons((prev) => {
+      const next = { ...prev };
+      planAddons.forEach((addon) => {
+        next[addon.key] = false;
+      });
+      return next;
+    });
+  };
+
+  const handleClearServices = () => {
+    if (lockedSelection || isCheckingPlanLock || planLockError) return;
+    setSelectedServices(
+      Object.fromEntries(serviceFeatures.map((service) => [service.key, false]))
+    );
+  };
+
   const handlePlanSelect = (plan) => {
     if (lockedSelection || isCheckingPlanLock || planLockError) return;
     setSelectedPlan(plan);
+    setShowIncludedInDrawer(false);
+    setIsServicesDrawerOpen(true);
   };
 
   const handleContinue = async () => {
@@ -635,30 +732,48 @@ const PlanSelection = () => {
     const hasAddons = !!planAddonsMap[selectedPlan];
     const relevantAddons = hasAddons ? planAddonsMap[selectedPlan].list.map(a => a.key) : [];
     const activeAddonsList = relevantAddons.filter(k => selectedAddons[k]);
+    const activeServiceKeys = serviceFeatures
+      .filter((service) => selectedServices[service.key])
+      .map((service) => service.key);
+    const activeSelections = [...activeAddonsList, ...activeServiceKeys];
     const addonTotal = getPlanAddonTotal(selectedPlan);
+    const serviceTotal = activeServiceKeys.length * serviceFeaturePrice;
     const basePrice = planAddonsMap[selectedPlan] 
       ? planAddonsMap[selectedPlan].basePrice 
       : (parseInt((planPrices[selectedPlan] || '1200').replace(/[^0-9]/g, '')) || 1200);
 
-    const totalPrice = basePrice + addonTotal;
+    const totalPrice = basePrice + addonTotal + serviceTotal;
     const invoice = {
       planName: selectedPlan,
       billingCycle: 'monthly',
       basePrice,
-      addons: activeAddonsList.map((key) => {
-        const addon = planAddonsMap[selectedPlan]?.list.find((item) => item.key === key);
-        return {
-          key,
-          name: addon?.name || key,
-          price: addonPrices[key] || 0,
-          isOneTime: key === 'nfcCard'
-        };
-      }),
+      addons: [
+        ...activeAddonsList.map((key) => {
+          const addon = planAddonsMap[selectedPlan]?.list.find((item) => item.key === key);
+          return {
+            key,
+            name: addon?.name || key,
+            price: addonPrices[key] || 0,
+            isOneTime: key === 'nfcCard'
+          };
+        }),
+        ...activeServiceKeys.map((key) => {
+          const service = serviceFeatures.find((item) => item.key === key);
+          return {
+            key,
+            name: service.name,
+            price: serviceFeaturePrice,
+            isOneTime: false,
+            type: 'service'
+          };
+        })
+      ],
       totalPrice,
       userEmail: localStorage.getItem('user_email') || ''
     };
     localStorage.setItem('selected_plan', selectedPlan);
-    localStorage.setItem('selected_addons', JSON.stringify(activeAddonsList));
+    localStorage.setItem('selected_addons', JSON.stringify(activeSelections));
+    localStorage.setItem('selected_services', JSON.stringify(activeServiceKeys));
     localStorage.setItem('selected_plan_price', String(totalPrice));
     localStorage.setItem('billing_cycle', 'monthly');
 
@@ -737,7 +852,7 @@ const PlanSelection = () => {
             body: JSON.stringify({
               planName: selectedPlan,
               billingCycle: 'monthly',
-              selectedAddons: activeAddonsList
+              selectedAddons: activeSelections
             })
           });
           const result = await response.json();
@@ -766,8 +881,9 @@ const PlanSelection = () => {
     navigate('/signup', {
       state: {
         selectedPlan,
-        selectedAddons: activeAddonsList,
-        addonsObject: selectedAddons,
+        selectedAddons: activeSelections,
+        selectedServices: activeServiceKeys,
+        addonsObject: { ...selectedAddons, ...selectedServices },
         invoice,
         totalPrice: totalPrice,
         userEmail,
@@ -790,12 +906,25 @@ const PlanSelection = () => {
   });
 
   const selectedPlanInfo = selectedPlan ? (cardFieldsConfig[selectedPlan] || null) : null;
+  const selectedPlanAddonsList = selectedPlan ? (planAddonsMap[selectedPlan]?.list || []) : [];
+  const selectedPlanAddonsCount = selectedPlanAddonsList.filter((addon) => selectedAddons[addon.key]).length;
   const selectedPlanAddonsTotal = selectedPlan ? getPlanAddonTotal(selectedPlan) : 0;
+  const selectedOneTimeAddonsTotal = selectedPlanAddonsList.reduce(
+    (sum, addon) => sum + (selectedAddons[addon.key] && addon.key === 'nfcCard' ? (addonPrices[addon.key] || 0) : 0),
+    0
+  );
+  const selectedMonthlyAddonsTotal = Math.max(0, selectedPlanAddonsTotal - selectedOneTimeAddonsTotal);
+  const selectedServicesCount = serviceFeatures.filter((service) => selectedServices[service.key]).length;
+  const selectedServicesTotal = getPlanServiceTotal();
+  const selectedBasePrice = selectedPlan
+    ? (planAddonsMap[selectedPlan]?.basePrice || parseInt((planPrices[selectedPlan] || '1200').replace(/[^0-9]/g, ''), 10) || 1200)
+    : 0;
   const selectedPlanTotalNumber = selectedPlan ? getPlanTotalPriceNumber(selectedPlan) : 0;
+  const selectedMonthlyTotal = Math.max(0, selectedPlanTotalNumber - selectedOneTimeAddonsTotal);
 
   return (
     <div className="min-h-screen bg-slate-50/60 py-12 px-4 sm:px-6 lg:px-8 font-sans" id="plan">
-      {/* Scoped CSS for sleek scrollbars */}
+      {/* Scoped CSS for sleek scrollbars and drawer transitions */}
       <style>{`
         .custom-card-scrollbar::-webkit-scrollbar {
           width: 5px;
@@ -810,6 +939,28 @@ const PlanSelection = () => {
         }
         .custom-card-scrollbar::-webkit-scrollbar-thumb:hover {
           background: #94a3b8;
+        }
+        @keyframes drawerSlideIn {
+          from {
+            transform: translateX(100%);
+          }
+          to {
+            transform: translateX(0);
+          }
+        }
+        @keyframes drawerBackdropFade {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        .animate-drawer-slide {
+          animation: drawerSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .animate-drawer-backdrop {
+          animation: drawerBackdropFade 0.2s ease-out;
         }
       `}</style>
 
@@ -898,6 +1049,7 @@ const PlanSelection = () => {
             const isPlanDisabled = Boolean(lockedSelection && !isSelected);
             const hasAddons = !!planAddonsMap[key];
             const addonTotal = getPlanAddonTotal(key);
+            const serviceTotal = getPlanServiceTotal();
 
             return (
               <div
@@ -967,9 +1119,11 @@ const PlanSelection = () => {
                     </div>
 
                     <div className="h-4 mt-1 flex items-center">
-                      {hasAddons && addonTotal > 0 ? (
+                      {(hasAddons && addonTotal > 0) || serviceTotal > 0 ? (
                         <span className={`text-[11px] font-bold ${style.breakdownText}`}>
-                          ₹{planAddonsMap[key].basePrice} base + ₹{addonTotal} add-ons
+                          ₹{planAddonsMap[key]?.basePrice || parseInt(planPrices[key].replace(/[^0-9]/g, ''), 10)} base
+                          {addonTotal > 0 ? ` + ₹${addonTotal} add-ons` : ''}
+                          {serviceTotal > 0 ? ` + ₹${serviceTotal} services` : ''}
                         </span>
                       ) : (
                         <span className="text-[11px] font-medium text-slate-400">
@@ -978,6 +1132,20 @@ const PlanSelection = () => {
                       )}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    disabled={isPlanDisabled || isCheckingPlanLock || Boolean(planLockError)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handlePlanSelect(key);
+                    }}
+                    className="mb-3 inline-flex w-full cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span>{hasAddons ? 'Customize add-ons & services' : 'Manage services'}</span>
+                    <span>
+                      {(hasAddons ? planAddonsMap[key].list.filter((a) => selectedAddons[a.key]).length : 0) + selectedServicesCount} selected · +₹{addonTotal + serviceTotal}
+                    </span>
+                  </button>
 
                   {/* Row 5: Features & Add-ons Box (Uniform Height & Sleek Custom Scrollbar) */}
                   <div className="h-[360px] overflow-y-auto custom-card-scrollbar pr-2 space-y-4 mb-4">
@@ -1019,7 +1187,7 @@ const PlanSelection = () => {
                               return (
                                 <label
                                   key={addon.key}
-                                  onClick={(e) => handleToggleAddon(addon.key, e)}
+                                  onClick={(e) => e.stopPropagation()}
                                   className={`flex items-start justify-between p-2 rounded-xl border transition-all cursor-pointer ${
                                     isChecked
                                       ? `${style.addonActive} shadow-xs`
@@ -1031,7 +1199,7 @@ const PlanSelection = () => {
                                       type="checkbox"
                                       checked={isChecked}
                                       disabled={Boolean(lockedSelection) || isCheckingPlanLock || Boolean(planLockError)}
-                                      onChange={(e) => handleToggleAddon(addon.key, e)}
+                                      onChange={() => handleToggleAddon(addon.key)}
                                       className={`mt-0.5 size-3.5 rounded cursor-pointer ${style.addonCheck}`}
                                     />
                                     <div className="truncate">
@@ -1216,6 +1384,11 @@ const PlanSelection = () => {
                       +₹{selectedPlanAddonsTotal} Add-ons
                     </span>
                   )}
+                  {getPlanServiceTotal() > 0 && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                      +₹{getPlanServiceTotal()} Services
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500 font-medium">
                   Total: <strong className="text-slate-900 font-bold">₹{selectedPlanTotalNumber}/month</strong> • 7-day free trial included
@@ -1232,6 +1405,334 @@ const PlanSelection = () => {
               <FaArrowRight className="w-4 h-4" />
             </button>
           </div>
+        </div>
+      )}
+
+      {isServicesDrawerOpen && selectedPlanInfo && (
+        <div className="fixed inset-0 z-[10000] flex justify-end" role="presentation">
+          <button
+            type="button"
+            aria-label="Close plan and services drawer"
+            onClick={() => setIsServicesDrawerOpen(false)}
+            className="animate-drawer-backdrop absolute inset-0 bg-slate-950/55 backdrop-blur-sm"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-services-title"
+            className="animate-drawer-slide relative flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl"
+          >
+            <header className="border-b border-slate-200 bg-gradient-to-r from-slate-900 via-slate-900 to-blue-900 px-6 py-5 text-white">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-200">
+                      Configure Plan
+                    </span>
+                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      {selectedPlanInfo.subtitle}
+                    </span>
+                    <span className="rounded-full bg-blue-500/30 px-2.5 py-0.5 text-[11px] font-bold text-blue-100">
+                      ₹{selectedBasePrice}/mo base
+                    </span>
+                  </div>
+                  <h2 id="plan-services-title" className="mt-1.5 text-2xl font-black tracking-tight">
+                    {selectedPlanInfo.name} Plan
+                  </h2>
+                  <p className="mt-1 text-sm leading-5 text-blue-100/90">
+                    {selectedPlanInfo.description}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close drawer"
+                  onClick={() => setIsServicesDrawerOpen(false)}
+                  className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
+
+            <div className="custom-card-scrollbar flex-1 space-y-6 overflow-y-auto px-6 py-5">
+              {/* Collapsible Included Features */}
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/80">
+                <button
+                  type="button"
+                  onClick={() => setShowIncludedInDrawer((prev) => !prev)}
+                  aria-expanded={showIncludedInDrawer}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-100/80"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                      <Check className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        Included in {selectedPlanInfo.name}
+                      </h3>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        {selectedPlanInfo.features.length} built-in features included with this plan
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700">
+                    <span>{showIncludedInDrawer ? 'Hide' : 'View'}</span>
+                    {showIncludedInDrawer ? (
+                      <ChevronUp className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" />
+                    )}
+                  </span>
+                </button>
+
+                {showIncludedInDrawer && (
+                  <ul className="space-y-2 border-t border-slate-200 bg-white px-4 py-3.5">
+                    {selectedPlanInfo.features.map((feature) => (
+                      <li key={feature} className="flex items-start gap-2.5 text-xs leading-5 text-slate-600 sm:text-sm">
+                        <FaCheck className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* Add-On Features Section */}
+              {selectedPlanAddonsList.length > 0 && (
+                <section aria-labelledby="drawer-addons-title">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 id="drawer-addons-title" className="flex items-center gap-2 text-base font-black text-slate-900 sm:text-lg">
+                        <FaBolt className="h-4 w-4 text-amber-500" />
+                        <span>Add-On Features</span>
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Add or remove optional modules tailored to {selectedPlanInfo.name}.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 border border-amber-200">
+                        {selectedPlanAddonsCount} of {selectedPlanAddonsList.length} added
+                      </span>
+                      {selectedPlanAddonsCount > 0 && !lockedSelection && (
+                        <button
+                          type="button"
+                          onClick={handleClearPlanAddons}
+                          className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                        >
+                          Clear all
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {selectedPlanAddonsList.map((addon) => {
+                      const isAdded = Boolean(selectedAddons[addon.key]);
+                      const isDisabled = Boolean(lockedSelection) || isCheckingPlanLock || Boolean(planLockError);
+
+                      return (
+                        <div
+                          key={addon.key}
+                          onClick={() => !isDisabled && handleToggleAddon(addon.key)}
+                          className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-all sm:p-4 ${
+                            isAdded
+                              ? 'border-blue-300 bg-blue-50/75 shadow-sm'
+                              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                          } ${isDisabled ? 'cursor-not-allowed opacity-65' : 'cursor-pointer'}`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-slate-900">
+                                {addon.name}
+                              </span>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                                {addon.price}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-xs leading-5 text-slate-500">
+                              {addon.desc}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={isDisabled}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleToggleAddon(addon.key);
+                            }}
+                            aria-pressed={isAdded}
+                            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+                              isAdded
+                                ? 'border-rose-200 bg-white text-rose-600 shadow-xs hover:border-rose-300 hover:bg-rose-50'
+                                : 'border-blue-200 bg-blue-50/80 text-blue-700 hover:border-blue-600 hover:bg-blue-600 hover:text-white'
+                            }`}
+                          >
+                            {isAdded ? (
+                              <>
+                                <Minus className="h-3.5 w-3.5" />
+                                <span>Remove</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Add</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Additional Services Section */}
+              <section aria-labelledby="enabled-services-title">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 id="enabled-services-title" className="flex items-center gap-2 text-base font-black text-slate-900 sm:text-lg">
+                      <Sparkles className="h-4 w-4 text-blue-600" />
+                      <span>Optional Services</span>
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Add or remove setup &amp; customization services (₹{serviceFeaturePrice}/month each).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 border border-blue-200">
+                      {selectedServicesCount} of {serviceFeatures.length} added
+                    </span>
+                    {selectedServicesCount > 0 && !lockedSelection && (
+                      <button
+                        type="button"
+                        onClick={handleClearServices}
+                        className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {serviceFeatures.map((service) => {
+                    const isEnabled = Boolean(selectedServices[service.key]);
+                    const isDisabled = Boolean(lockedSelection) || isCheckingPlanLock || Boolean(planLockError);
+
+                    return (
+                      <div
+                        key={service.key}
+                        onClick={() => !isDisabled && handleToggleService(service.key)}
+                        className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-all sm:p-4 ${
+                          isEnabled
+                            ? 'border-blue-300 bg-blue-50/75 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                        } ${isDisabled ? 'cursor-not-allowed opacity-65' : 'cursor-pointer'}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-slate-900">
+                              {service.name}
+                            </span>
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                              +₹{serviceFeaturePrice}/mo
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs leading-5 text-slate-500">
+                            {service.description}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isDisabled}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleToggleService(service.key);
+                          }}
+                          aria-pressed={isEnabled}
+                          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isEnabled
+                              ? 'border-rose-200 bg-white text-rose-600 shadow-xs hover:border-rose-300 hover:bg-rose-50'
+                              : 'border-blue-200 bg-blue-50/80 text-blue-700 hover:border-blue-600 hover:bg-blue-600 hover:text-white'
+                          }`}
+                        >
+                          {isEnabled ? (
+                            <>
+                              <Minus className="h-3.5 w-3.5" />
+                              <span>Remove</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Add</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+
+            <footer className="border-t border-slate-200 bg-slate-50/90 px-6 py-4 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]">
+              <div className="mb-3 space-y-1.5 text-xs text-slate-600">
+                <div className="flex items-center justify-between">
+                  <span>{selectedPlanInfo.name} base plan</span>
+                  <span className="font-semibold text-slate-900">₹{selectedBasePrice}/mo</span>
+                </div>
+                {selectedMonthlyAddonsTotal > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span>Monthly add-ons</span>
+                    <span className="font-semibold text-slate-900">+₹{selectedMonthlyAddonsTotal}/mo</span>
+                  </div>
+                )}
+                {selectedOneTimeAddonsTotal > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span>One-time add-ons (NFC Smart Card)</span>
+                    <span className="font-semibold text-slate-900">+₹{selectedOneTimeAddonsTotal} one-time</span>
+                  </div>
+                )}
+                {selectedServicesTotal > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span>Optional services ({selectedServicesCount})</span>
+                    <span className="font-semibold text-slate-900">+₹{selectedServicesTotal}/mo</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-sm">
+                  <span className="font-bold text-slate-900">Total summary</span>
+                  <span className="text-lg font-black text-slate-950">
+                    {selectedOneTimeAddonsTotal > 0
+                      ? `₹${selectedMonthlyTotal}/mo + ₹${selectedOneTimeAddonsTotal} one-time`
+                      : `₹${selectedPlanTotalNumber}/mo`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsServicesDrawerOpen(false)}
+                  className="cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  Done
+                </button>
+                <button
+                  type="button"
+                  onClick={handleContinue}
+                  disabled={isSavingSelection || isCheckingPlanLock || Boolean(planLockError)}
+                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span>{isSavingSelection ? 'Saving your selection...' : 'Continue to invoice'}</span>
+                  <FaArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </footer>
+          </section>
         </div>
       )}
     </div>
