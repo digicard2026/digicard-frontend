@@ -38,6 +38,10 @@ const SubscriptionInvoice = () => {
     () => (Array.isArray(invoice?.addons) ? invoice.addons : []),
     [invoice]
   );
+  const serviceKeys = useMemo(
+    () => addons.filter((item) => item.type === 'service').map((item) => item.key),
+    [addons]
+  );
   const canSkipPayment = invoice?.allowTrialSkip !== false;
   const signedInEmail = (localStorage.getItem('user_email') || '').trim().toLowerCase();
   const invoiceEmail = (invoice?.userEmail || '').trim().toLowerCase();
@@ -101,6 +105,7 @@ const SubscriptionInvoice = () => {
   const getDashboardState = (totalPrice = invoice.totalPrice) => ({
     selectedPlan: invoice.planName,
     selectedAddons: addons.map((addon) => addon.key),
+    selectedServices: serviceKeys,
     addonsObject: addons.reduce((result, addon) => {
       result[addon.key] = true;
       return result;
@@ -141,6 +146,7 @@ const SubscriptionInvoice = () => {
 
       localStorage.setItem('selected_plan', invoice.planName);
       localStorage.setItem('selected_addons', JSON.stringify(addons.map((addon) => addon.key)));
+      localStorage.setItem('selected_services', JSON.stringify(serviceKeys));
       localStorage.setItem('selected_plan_price', String(invoice.totalPrice));
       localStorage.setItem('billing_cycle', invoice.billingCycle || 'monthly');
       await clearOnboarding();
@@ -207,7 +213,7 @@ const SubscriptionInvoice = () => {
         amount: orderInfo.amount,
         currency: orderInfo.currency || 'INR',
         name: 'DigiCard Services',
-        description: `${invoice.planName} plan with ${addons.length} add-on(s)`,
+        description: `${invoice.planName} plan with ${addons.length} add-on(s) and service(s)`,
         order_id: orderInfo.id,
         prefill: { email: invoice.userEmail || localStorage.getItem('user_email') || '' },
         theme: { color: '#2563EB' },
@@ -244,6 +250,7 @@ const SubscriptionInvoice = () => {
             } else {
               localStorage.setItem('selected_plan', invoice.planName);
               localStorage.setItem('selected_addons', JSON.stringify(addons.map((addon) => addon.key)));
+              localStorage.setItem('selected_services', JSON.stringify(serviceKeys));
               localStorage.setItem('selected_plan_price', String(billedPrice));
               localStorage.setItem('billing_cycle', invoice.billingCycle || 'monthly');
               navigate('/card-dashbord', { state: getDashboardState(billedPrice) });
@@ -293,7 +300,8 @@ const SubscriptionInvoice = () => {
           onClick={() => navigate('/choose-plan', {
             state: {
               selectedPlan: invoice.planName,
-              selectedAddons: addons.map((addon) => addon.key)
+              selectedAddons: addons.map((addon) => addon.key),
+              selectedServices: serviceKeys
             }
           })}
           className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-slate-900"
@@ -324,7 +332,7 @@ const SubscriptionInvoice = () => {
             </div>
             <div className="flex w-fit items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-bold">
               <BadgeCheck size={17} />
-              Plan and add-ons
+              Plan, add-ons & services
             </div>
           </div>
 
@@ -345,7 +353,9 @@ const SubscriptionInvoice = () => {
                     <div>
                       <p className="font-semibold text-slate-800">{addon.name}</p>
                       <p className="mt-1 text-sm text-slate-500">
-                        {addon.isOneTime ? 'One-time add-on' : 'Monthly add-on'}
+                        {addon.type === 'service'
+                          ? 'Monthly service'
+                          : addon.isOneTime ? 'One-time add-on' : 'Monthly add-on'}
                       </p>
                     </div>
                     <p className="font-semibold text-slate-800">{formatCurrency(addon.price)}</p>
@@ -361,8 +371,8 @@ const SubscriptionInvoice = () => {
                   <p className="text-xl font-black text-blue-700">{formatCurrency(invoice.totalPrice)}</p>
                 </div>
                 <p className="text-xs leading-5 text-slate-500">
-                  Includes {formatCurrency(invoice.basePrice)} for the plan and {formatCurrency(addonTotal)} for selected add-ons.
-                  {recurringAddonTotal > 0 && ` Monthly recurring plan and add-on amount: ${formatCurrency(Number(invoice.basePrice) + recurringAddonTotal)}.`}
+                  Includes {formatCurrency(invoice.basePrice)} for the plan and {formatCurrency(addonTotal)} for selected add-ons and services.
+                  {recurringAddonTotal > 0 && ` Monthly recurring plan, add-on, and service amount: ${formatCurrency(Number(invoice.basePrice) + recurringAddonTotal)}.`}
                 </p>
               </div>
             </div>
