@@ -13,6 +13,11 @@ import Modern from "../../assets/images/tailwickComp/Modern";
 import { verifyUser, resendVerificationEmail } from "../../service/userApi";
 import { setRole } from "../../store/RoleStore/roleSlice";
 import { CHECK_URL } from "../../utility/constants";
+import { parseJsonSafely } from "../../utility/errorHandler";
+import {
+  clearSubscriptionLocalStorage,
+  syncSubscriptionLocalStorage,
+} from "../../utility/subscriptionStorage";
 
 const SignIn = () => {
   const navigate = useNavigate();
@@ -112,18 +117,11 @@ const SignIn = () => {
             credentials: 'include'
           });
           if (statusRes.ok) {
-            const statusData = await statusRes.json();
+            const statusData = await parseJsonSafely(statusRes);
             if (statusData.success && statusData.data) {
-              const sub = statusData.data;
-              if (sub.planType || sub.planName) {
-                localStorage.setItem('selected_plan', sub.planType || sub.planName);
-              }
-              if (Array.isArray(sub.purchasedAddons) && sub.purchasedAddons.length > 0) {
-                localStorage.setItem('selected_addons', JSON.stringify(sub.purchasedAddons));
-              }
-              if (sub.price || sub.amountPaid) {
-                localStorage.setItem('selected_plan_price', String(sub.price || sub.amountPaid));
-              }
+              syncSubscriptionLocalStorage(statusData.data);
+            } else if (statusData.success) {
+              clearSubscriptionLocalStorage();
             }
           }
         } catch (subErr) {
@@ -156,9 +154,7 @@ const SignIn = () => {
               shouldResumeInvoice
             ) {
               if (onboardingStep === 'identity' || onboardingStep === 'plan') {
-                localStorage.removeItem('selected_plan');
-                localStorage.removeItem('selected_addons');
-                localStorage.removeItem('selected_plan_price');
+                clearSubscriptionLocalStorage();
               } else if (onboardingStep === 'invoice' && data.pendingOnboardingInvoice) {
                 localStorage.setItem(
                   'pending_plan_invoice',
@@ -193,9 +189,12 @@ const SignIn = () => {
         }, 800);
         
       } else {
-        // Always show resend button on login failure
-        setMessage({ text: data.message || 'Login failed. Your email might not be verified.', type: 'error' });
-        setShowResend(true);
+        const errorText = data?.error || data?.message || 'Invalid email or password.';
+        const isUnverified =
+          response.status === 403 ||
+          /not verified|verify your email/i.test(errorText);
+        setMessage({ text: errorText, type: 'error' });
+        setShowResend(isUnverified);
         
         const successAlert = document.getElementById('successAlert');
         if (successAlert) {
@@ -205,7 +204,7 @@ const SignIn = () => {
     } catch (error) {
       console.error('Error:', error);
       setMessage({ text: 'An error occurred. Please try again.', type: 'error' });
-      setShowResend(true);
+      setShowResend(false);
       
       const successAlert = document.getElementById('successAlert');
       if (successAlert) {
@@ -236,7 +235,7 @@ const SignIn = () => {
         setShowResend(false);
       } else {
         setMessage({
-          text: data.message || "Failed to resend verification email.",
+          text: data?.error || data?.message || "Failed to resend verification email.",
           type: "error",
         });
         setShowResend(true);

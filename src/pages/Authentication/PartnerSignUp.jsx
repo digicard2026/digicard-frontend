@@ -7,8 +7,8 @@ import * as Yup from "yup";
 // Custom components from your assets
 import ModernImage from "../../assets/images/tailwickComp/ModernImage";
 import Modern from "../../assets/images/tailwickComp/Modern";
-
-const API_URL = import.meta.env.VITE_API_URL;
+import { USER_URL } from "../../utility/constants";
+import { parseJsonSafely } from "../../utility/errorHandler";
 
 const PartnerSignUp = () => {
   const navigate = useNavigate();
@@ -53,6 +53,10 @@ const PartnerSignUp = () => {
         .required('Email is required'),
       password: Yup.string()
         .min(8, 'Password must be at least 8 characters')
+        .matches(/[a-z]/, 'Password must include at least one lowercase letter')
+        .matches(/[A-Z]/, 'Password must include at least one uppercase letter')
+        .matches(/\d/, 'Password must include at least one number')
+        .matches(/[!@#$%^&*(),.?":{}|<>]/, 'Password must include at least one special character')
         .required('Password is required'),
       confirmPassword: Yup.string()
         .oneOf([Yup.ref('password'), null], 'Passwords must match')
@@ -68,8 +72,9 @@ const PartnerSignUp = () => {
     setMessage({ text: '', type: '', hasAccount: false });
 
     try {
-      const res = await fetch(`${API_URL}/api/v1/user/sign-up`, {
+      const res = await fetch(`${USER_URL}/sign-up`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: values.email,
@@ -80,7 +85,7 @@ const PartnerSignUp = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
 
       if (res.ok) {
         setUserEmail(values.email);
@@ -88,8 +93,9 @@ const PartnerSignUp = () => {
         setMessage({ text: 'Account created successfully!', type: 'success', hasAccount: false });
         formik.resetForm();
       } else {
+        const errorMessage = data.error || data.message || '';
         const isEmailExists = res.status === 409 ||
-          (data.error && /already exists|email_exists|already registered/i.test(data.error));
+          (errorMessage && /already exists|email_exists|already registered/i.test(errorMessage));
 
         if (isEmailExists) {
           setMessage({
@@ -99,7 +105,7 @@ const PartnerSignUp = () => {
           });
         } else {
           setMessage({
-            text: data.error || 'Signup failed. Please try again.',
+            text: errorMessage || 'Signup failed. Please try again.',
             type: 'error',
             hasAccount: false
           });
@@ -119,16 +125,16 @@ const PartnerSignUp = () => {
 
   const handleResendEmail = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/v1/user/resend-verification`, {
+      const res = await fetch(`${USER_URL}/resend-verification-email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: userEmail }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
       if (res.ok) {
         setMessage({ text: 'Verification email resent!', type: 'success' });
       } else {
-        setMessage({ text: data.error || 'Failed to resend email.', type: 'error' });
+        setMessage({ text: data.error || data.message || 'Failed to resend email.', type: 'error' });
       }
     } catch (err) {
       console.error(err);

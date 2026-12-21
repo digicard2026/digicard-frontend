@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { USER_URL } from "../../utility/constants";
+import { clearSubscriptionLocalStorage } from "../../utility/subscriptionStorage";
 import {
   featureMeta,
   getProIdentityByValue,
@@ -97,9 +98,7 @@ const ProIdentityFeatures = () => {
         );
       }
 
-      localStorage.removeItem("selected_plan");
-      localStorage.removeItem("selected_addons");
-      localStorage.removeItem("selected_plan_price");
+      clearSubscriptionLocalStorage();
       localStorage.setItem("selected_identity", "professional");
       localStorage.setItem("selected_pro_identity", activeIdentity.value);
       localStorage.setItem("selected_pro_identity_label", activeIdentity.title);
