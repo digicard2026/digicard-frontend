@@ -2,10 +2,8 @@ import React, { useState } from "react";
 import { Link } from 'react-router-dom';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
-import { throwError } from "../../utility/errorHandler";
-
-const apiUrl = import.meta.env.VITE_API_URL;
-const forgotPass_URL = `${apiUrl}/api/v1/user`;
+import { USER_URL } from "../../utility/constants";
+import { parseJsonSafely, throwError } from "../../utility/errorHandler";
 
 const ForgotPage = () => {
     const [isLoading, setIsLoading] = useState(false);
@@ -27,9 +25,7 @@ const ForgotPage = () => {
             setEmailSent(false);
             
             try {
-                console.log("Sending request to:", `${forgotPass_URL}/send-reset-link`);
-                
-                const response = await fetch(`${forgotPass_URL}/send-reset-link`, {
+                const response = await fetch(`${USER_URL}/send-reset-link`, {
                     method: 'POST',
                     headers: { 
                         'Content-Type': 'application/json',
@@ -38,24 +34,21 @@ const ForgotPage = () => {
                     body: JSON.stringify({ email: values.email })
                 });
 
-                console.log("Response status:", response.status);
-                
-                const data = await response.json();
-                console.log("Response data:", data);
+                const data = await parseJsonSafely(response);
 
                 if (!response.ok) {
-                    const errorMessage = data.error || data.message || 'Failed to send reset link';
+                    const errorMessage = data?.error || data?.message || 'Failed to send reset link';
                     throwError(response.status, {
                         400: errorMessage,
                         401: 'Session expired. Please log in again.',
-                        500: data.error || 'Something went wrong on our end. Please try again later.',
+                        500: errorMessage || 'Something went wrong on our end. Please try again later.',
                     });
                     throw new Error(errorMessage);
                 }
 
                 // Success case
                 setMessage({ 
-                    text: data.message || 'If your email exists in our system, a reset link has been sent to your email.', 
+                    text: data?.message || 'If your email exists in our system, a reset link has been sent to your email.', 
                     type: 'success' 
                 });
                 setEmailSent(true);

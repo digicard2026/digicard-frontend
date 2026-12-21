@@ -37,6 +37,7 @@ import { DigitalCardPreview, Card, CardType } from "./DigitalCardPreview";
 import { SubscriptionBanner } from "./SubscriptionBanner";
 import { CreateCardButton } from "./CreateCardButton";
 import { CARD_URL, CHECK_URL } from "../../../utility/constants";
+import { syncSubscriptionLocalStorage } from "../../../utility/subscriptionStorage";
 import WhatsAppShareModal from "../../../components/Cardstyles/WhatsAppShareModal";
 import { parseEmailToNameAndInitials } from "../../../components/Header/DropdownUser";
 
@@ -232,12 +233,10 @@ const CardMain = () => {
 
       setSubscriptionData(enhancedData);
 
-      if (resolvedPlan && resolvedPlan !== "free") {
-        localStorage.setItem("selected_plan", resolvedPlan);
-      }
-      if (Array.isArray(data.data?.purchasedAddons) && data.data.purchasedAddons.length > 0) {
-        localStorage.setItem("selected_addons", JSON.stringify(data.data.purchasedAddons));
-      }
+      syncSubscriptionLocalStorage(
+        { ...data.data, status: enhancedData.status },
+        resolvedPlan
+      );
 
       if (enhancedData.status === "expired" || enhancedData.daysLeft <= 0) {
         setShowSubscriptionModal(true);

@@ -6,22 +6,20 @@ import * as Yup from "yup";
 import { useDispatch } from "react-redux";
 import { setRole } from "../../store/RoleStore/roleSlice";
 import { parseEmailToNameAndInitials } from "../../components/Header/DropdownUser";
+import { USER_URL } from "../../utility/constants";
+import { parseJsonSafely } from "../../utility/errorHandler";
+import { clearSubscriptionLocalStorage } from "../../utility/subscriptionStorage";
 
 // Custom components from your assets
 import ModernImage from "../../assets/images/tailwickComp/ModernImage";
 import Modern from "../../assets/images/tailwickComp/Modern";
-
-const API_URL = import.meta.env.VITE_API_URL;
 
 const Signup = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
 
-  const [isRegistered, setIsRegistered] = useState(false);
   const [franchiseContext, setFranchiseContext] = useState(null);
-  const [emailSent, setEmailSent] = useState(false);
-  const [userEmail, setUserEmail] = useState("");
   const [message, setMessage] = useState({ text: '', type: '', hasAccount: false });
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -57,6 +55,10 @@ const Signup = () => {
         .required('Email is required'),
       password: Yup.string()
         .min(8, 'Password must be at least 8 characters')
+        .matches(/[a-z]/, 'Password must include at least one lowercase letter')
+        .matches(/[A-Z]/, 'Password must include at least one uppercase letter')
+        .matches(/\d/, 'Password must include at least one number')
+        .matches(/[!@#$%^&*(),.?":{}|<>]/, 'Password must include at least one special character')
         .required('Password is required'),
       confirmPassword: Yup.string()
         .oneOf([Yup.ref('password'), null], 'Passwords must match')
@@ -85,8 +87,9 @@ const Signup = () => {
       : [];
 
     try {
-      const res = await fetch(`${API_URL}/api/v1/user/sign-up`, {
+      const res = await fetch(`${USER_URL}/sign-up`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: values.email,
@@ -99,11 +102,9 @@ const Signup = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
 
       if (res.ok) {
-        setUserEmail(values.email);
-
         // Derive names & initials identically to signin and DropdownUser
         const parsed = parseEmailToNameAndInitials(values.email);
         const resolvedRole = data.role || data.data?.role || 'customer';
@@ -113,9 +114,37 @@ const Signup = () => {
         const resolvedLastName = data.lastName || parsed.lastName || '';
         const resolvedName = data.name || parsed.name || (resolvedFirstName ? `${resolvedFirstName} ${resolvedLastName}`.trim() : 'User');
 
+        const pendingInvoice = planToUse && location.state?.invoice
+          ? { ...location.state.invoice, userEmail: values.email }
+          : null;
+        let invoiceSaved = false;
+        let invoiceWarning = '';
+
+        if (pendingInvoice) {
+          try {
+            const invoiceResponse = await fetch(`${USER_URL}/onboarding/invoice`, {
+              method: 'PATCH',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(resolvedToken ? { Authorization: `Bearer ${resolvedToken}` } : {})
+              },
+              body: JSON.stringify({ invoice: pendingInvoice })
+            });
+            const invoiceResult = await parseJsonSafely(invoiceResponse);
+            if (!invoiceResponse.ok || !invoiceResult.success) {
+              throw new Error(invoiceResult.error || invoiceResult.message || 'Could not save your plan invoice.');
+            }
+            invoiceSaved = true;
+          } catch (invoiceError) {
+            console.warn('Could not save pending invoice during signup:', invoiceError);
+            invoiceWarning = 'Account created! We could not save your invoice automatically — please review your plan to continue.';
+          }
+        }
+
         dispatch(setRole(resolvedRole));
 
-        // Store user info in localStorage identical to SignIn
+        // Store user & onboarding state in localStorage after invoice attempt completes
         if (resolvedUserId) localStorage.setItem('user_id', resolvedUserId);
         localStorage.setItem('user_email', values.email);
         localStorage.setItem('user_role', resolvedRole);
@@ -131,49 +160,33 @@ const Signup = () => {
           if (totalPrice !== null && totalPrice !== undefined) {
             localStorage.setItem('selected_plan_price', String(totalPrice));
           }
-          localStorage.setItem('signup_onboarding_step', 'plan');
           localStorage.setItem('signup_onboarding_email', values.email.trim().toLowerCase());
+          if (invoiceSaved && pendingInvoice) {
+            localStorage.setItem('pending_plan_invoice', JSON.stringify(pendingInvoice));
+            localStorage.setItem('signup_onboarding_step', 'invoice');
+          } else {
+            localStorage.removeItem('pending_plan_invoice');
+            localStorage.setItem('signup_onboarding_step', 'plan');
+          }
         } else if (!franchiseContext) {
-          localStorage.removeItem('selected_plan');
-          localStorage.removeItem('selected_addons');
-          localStorage.removeItem('selected_plan_price');
+          clearSubscriptionLocalStorage();
           localStorage.removeItem('pending_plan_invoice');
           localStorage.removeItem('selected_identity');
           localStorage.setItem('signup_onboarding_step', 'identity');
           localStorage.setItem('signup_onboarding_email', values.email.trim().toLowerCase());
         }
 
-        const pendingInvoice = planToUse && location.state?.invoice
-          ? { ...location.state.invoice, userEmail: values.email }
-          : null;
-        if (pendingInvoice) {
-          const invoiceResponse = await fetch(`${API_URL}/api/v1/user/onboarding/invoice`, {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(resolvedToken ? { Authorization: `Bearer ${resolvedToken}` } : {})
-            },
-            body: JSON.stringify({ invoice: pendingInvoice })
-          });
-          const invoiceResult = await invoiceResponse.json();
-          if (!invoiceResponse.ok || !invoiceResult.success) {
-            throw new Error(invoiceResult.message || 'Could not save your plan invoice.');
-          }
-
-          localStorage.setItem('pending_plan_invoice', JSON.stringify(pendingInvoice));
-          localStorage.setItem('signup_onboarding_step', 'invoice');
-        }
-
         // Trigger profile sync across Header and DropdownUser
         window.dispatchEvent(new Event('user-profile-updated'));
 
         setMessage({
-          text: pendingInvoice
-            ? 'Account created successfully! Review your invoice to continue.'
-            : planToUse
-              ? 'Account created successfully! Continue to plan selection.'
-              : 'Account created successfully! Choose your identity to continue.',
+          text: invoiceWarning
+            ? invoiceWarning
+            : invoiceSaved && pendingInvoice
+              ? 'Account created successfully! Review your invoice to continue.'
+              : planToUse
+                ? 'Account created successfully! Continue to plan selection.'
+                : 'Account created successfully! Choose your identity to continue.',
           type: 'success',
           hasAccount: false
         });
@@ -185,17 +198,22 @@ const Signup = () => {
             navigate("/signin/partner");
           } else if (!planToUse) {
             navigate("/choose-identity");
-          } else if (pendingInvoice) {
+          } else if (invoiceSaved && pendingInvoice) {
             navigate('/subscription-invoice', { state: { invoice: pendingInvoice } });
           } else {
             navigate('/choose-plan', {
-              state: { selectedPlan: planToUse, selectedAddons }
+              state: {
+                selectedPlan: planToUse,
+                selectedAddons,
+                ...(invoiceWarning ? { invoiceWarning } : {})
+              }
             });
           }
         }, 800);
       } else {
+        const errorMessage = data.error || data.message || '';
         const isEmailExists = res.status === 409 ||
-          (data.error && /already exists|email_exists|already registered/i.test(data.error));
+          (errorMessage && /already exists|email_exists|already registered/i.test(errorMessage));
 
         if (isEmailExists) {
           setMessage({
@@ -205,7 +223,7 @@ const Signup = () => {
           });
         } else {
           setMessage({
-            text: data.error || 'Signup failed. Please try again.',
+            text: errorMessage || 'Signup failed. Please try again.',
             type: 'error',
             hasAccount: false
           });
@@ -222,109 +240,6 @@ const Signup = () => {
       setIsLoading(false);
     }
   };
-
-  const handleResendEmail = async () => {
-    try {
-      const res = await fetch(`${API_URL}/api/v1/user/resend-verification-email`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: userEmail }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setMessage({ text: 'Verification email resent!', type: 'success' });
-      } else {
-        setMessage({ text: data.error || 'Failed to resend email.', type: 'error' });
-      }
-    } catch (err) {
-      console.error(err);
-      setMessage({ text: 'Something went wrong.', type: 'error' });
-    }
-  };
-
-  const handleContinue = () => {
-    if (franchiseContext) {
-      navigate("/signin/partner");
-    } else {
-      const planToUse = location.state?.selectedPlan;
-      if (!planToUse) {
-        navigate("/choose-identity");
-        return;
-      }
-
-      if (location.state?.invoice) {
-        navigate('/subscription-invoice', {
-          state: { invoice: { ...location.state.invoice, userEmail } }
-        });
-      } else {
-        navigate('/choose-plan', { state: { selectedPlan: planToUse } });
-      }
-    }
-  };
-
-  if (emailSent) {
-    return (
-      <React.Fragment>
-        {/* Blue overlay background */}
-        <div className="absolute inset-0 bg-blue-900 z-0"></div>
-
-        <div className="relative flex flex-col w-full overflow-hidden xl:flex-row to-custom-800 bg-gradient-to-r from-custom-900 dark:to-custom-900 dark:from-custom-950">
-          <ModernImage />
-          <div className="min-h-[calc(100vh_-_theme('spacing.4')_*_2)] mx-3 lg:w-[35rem] shrink-0 px-6 py-6 flex items-center justify-center m-4 bg-white dark:bg-zink-800 rounded-lg z-10 relative dark:text-zink-100 md:mx-auto xl:mx-4 dark:border-zink-700 shadow-lg">
-            <div className="flex flex-col w-full h-full justify-center">
-              <div className="w-full max-w-xs mx-auto">
-                {/* Header */}
-                <div className="text-center mb-10">
-                  <h1 className="text-2xl font-bold text-black dark:text-white">Verify Your Email</h1>
-                </div>
-
-                <div id="successAlert" className={`p-3 mb-3 text-sm text-blue-600 rounded-lg bg-gray-100 dark:bg-gray-500/20 dark:border-gray-500/50 dark:text-black`}>
-                  A verification link has been sent to <strong className="font-medium">{userEmail}</strong>.
-                </div>
-
-                {message.text && (
-                  <div className={`p-3 mb-3 text-xs rounded-lg ${message.type === 'error'
-                    ? 'text-red-800 border border-red-300 bg-red-100 dark:bg-red-500/20 dark:border-red-500/50 dark:text-red-400'
-                    : 'text-green-800 border border-green-300 bg-green-100 dark:bg-green-500/20 dark:border-green-500/50 dark:text-green-400'
-                    }`}>
-                    {message.text}
-                  </div>
-                )}
-
-                <p className="text-gray-700 dark:text-gray-300 mb-6 text-sm">
-                  Please check your inbox and click the link to verify your email before proceeding.
-                </p>
-
-                <button
-                  onClick={handleResendEmail}
-                  className="w-full py-3 mb-4 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500/50 active:bg-blue-800 disabled:opacity-70 disabled:cursor-not-allowed transition-all duration-200 shadow-md hover:shadow-lg"
-                >
-                  Resend Verification Email
-                </button>
-
-                <button
-                  onClick={handleContinue}
-                  className="w-full py-3 text-sm font-semibold text-white bg-green-600 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500/50 active:bg-green-800 transition-all duration-200 shadow-md hover:shadow-lg"
-                >
-                  I Have Verified My Email
-                </button>
-
-                <div className="text-center pt-8 mt-2">
-                  <p className="text-gray-700 dark:text-zink-300 text-sm">
-                    Already have an account?{" "}
-                    <Link to="/signin" className="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors">
-                      Sign In
-                    </Link>
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <Modern />
-        </div>
-      </React.Fragment>
-    );
-  }
 
   return (
     <React.Fragment>

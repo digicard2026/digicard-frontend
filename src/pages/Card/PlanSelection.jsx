@@ -1014,6 +1014,11 @@ const PlanSelection = () => {
           </div>
         </div>
 
+        {location.state?.invoiceWarning && (
+          <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800" role="status">
+            {location.state.invoiceWarning}
+          </p>
+        )}
         {isCheckingPlanLock && (
           <p className="mb-4 text-center text-sm text-slate-500" role="status">
             Checking your current trial selection...

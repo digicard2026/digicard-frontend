@@ -8,6 +8,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { USER_URL } from "../../utility/constants";
+import { clearSubscriptionLocalStorage } from "../../utility/subscriptionStorage";
 import { proIdentityOptions } from "./proIdentityConfig";
 
 const identityOptions = [
@@ -102,9 +103,7 @@ const IdentitySelection = () => {
         throw new Error(result.message || "Could not save your identity selection.");
       }
 
-      localStorage.removeItem("selected_plan");
-      localStorage.removeItem("selected_addons");
-      localStorage.removeItem("selected_plan_price");
+      clearSubscriptionLocalStorage();
       localStorage.removeItem("selected_pro_identity");
       localStorage.removeItem("selected_pro_identity_label");
       localStorage.removeItem("selected_pro_role");
